@@ -1,0 +1,13 @@
+[target.'cfg(all(target_arch = "arm", target_os = "none"))']
+# With a debug probe on the SWD FFC connector (J5 on the MCU board):
+# runner = "probe-rs run --chip RP235x"
+# Stack overflow protection: https://github.com/knurling-rs/flip-link
+linker = "flip-link"
+
+[build]
+target = "thumbv8m.main-none-eabihf"
+
+[env]
+DEFMT_LOG = "info"
+# Build-time sizes for RMK (event subscriber slots). See the file itself.
+KEYBOARD_TOML_PATH = { value = "rmk-constants.toml", relative = true }

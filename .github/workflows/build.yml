@@ -1,0 +1,66 @@
+name: Build
+
+# Builds the everyday firmware for both cases and keeps the UF2 files as an
+# artifact of the run. A tag `vX.Y.Z` also publishes them as a GitHub Release
+# (the source of a release is this repository at that tag).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+# The release step creates a GitHub Release; the default token is read-only.
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rmk-keyboard-agar-mini
+    steps:
+      - uses: actions/checkout@v4
+
+      # rust-toolchain.toml at the top names the same target and component.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv8m.main-none-eabihf
+          components: llvm-tools
+
+      - uses: cargo-bins/cargo-binstall@main
+      - name: Install build tools
+        run: cargo binstall -y flip-link cargo-binutils cargo-hex-to-uf2
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rmk-keyboard-agar-mini
+
+      # The same command as on a PC (tools/uf2.sh also checks the pins
+      # against hardware/*.csv first).
+      - name: Build (black case)
+        run: bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon
+      - name: Build (pink case)
+        run: bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon,case-pink
+
+      - name: Name the files
+        run: |
+          mkdir -p ../firmware
+          cp "out/pagaro-usb-log+quiet-log+display-ui-lab-ribbon.uf2" ../firmware/pagaro.uf2
+          cp "out/pagaro-usb-log+quiet-log+display-ui-lab-ribbon+case-pink.uf2" ../firmware/pagaro_pink.uf2
+          sha256sum ../firmware/*.uf2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/*.uf2
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Pagaro ${{ github.ref_name }}
+          files: firmware/*.uf2
+          generate_release_notes: true

@@ -1,0 +1,135 @@
+// Agar Mini status screen, 480 x 480 AMOLED.
+//
+// Black background on purpose: on an AMOLED a black pixel is off, which saves
+// current and wear. Limits of Slint's software renderer to keep in mind here:
+// no rotation, no scaling, no Path (in line-by-line rendering).
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <color> accent: #3ddc97;
+
+    width: 132px;
+    height: 56px;
+    border-radius: 28px;
+    border-width: 2px;
+    border-color: active ? accent : #2a2a2a;
+    background: active ? accent.with-alpha(0.22) : #000000;
+    animate background, border-color { duration: 180ms; easing: ease-out; }
+
+    Text {
+        text: label;
+        color: active ? #ffffff : #6b6b6b;
+        font-size: 22px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        animate color { duration: 180ms; }
+    }
+}
+
+export component MainWindow inherits Window {
+    // ---- fed by the firmware ----
+    in property <int> layer: 0;
+    in property <int> layer-count: 4;
+    in property <bool> caps-lock: false;
+    in property <bool> num-lock: false;
+    in property <int> wpm: 0;
+    // ---- reported to the firmware ----
+    in-out property <bool> leds-on: true;
+    callback leds-toggled(bool);
+
+    property <[string]> layer-names: ["BASE", "NAV", "L2", "L3"];
+    property <[color]> layer-colours: [#3ddc97, #4aa8ff, #ffb347, #ff6b9d];
+    property <color> accent: layer-colours[Math.mod(layer, layer-colours.length)];
+
+    width: 480px;
+    height: 480px;
+    background: #000000;
+    default-font-size: 22px;
+
+    // Layer name, large.
+    Text {
+        x: 0px;
+        y: 96px;
+        width: parent.width;
+        text: layer-names[Math.mod(layer, layer-names.length)];
+        color: accent;
+        font-size: 84px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        animate color { duration: 250ms; easing: ease-out; }
+    }
+
+    // One dot per layer; a bar slides under the active one.
+    dots := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 220px;
+        width: layer-count * 44px;
+        height: 28px;
+
+        for i in layer-count: Rectangle {
+            x: i * 44px + 14px;
+            y: 0px;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: i == layer ? accent : #333333;
+            animate background { duration: 250ms; }
+        }
+
+        Rectangle {
+            x: layer * 44px + 6px;
+            y: 22px;
+            width: 32px;
+            height: 4px;
+            border-radius: 2px;
+            background: accent;
+            animate x { duration: 250ms; easing: ease-out; }
+            animate background { duration: 250ms; }
+        }
+    }
+
+    // Typing speed.
+    Text {
+        x: 0px;
+        y: 268px;
+        width: parent.width;
+        text: wpm + " WPM";
+        color: #9a9a9a;
+        font-size: 30px;
+        horizontal-alignment: center;
+    }
+
+    // Lock states and the LED switch (touch).
+    HorizontalLayout {
+        x: (parent.width - self.preferred-width) / 2;
+        y: 336px;
+        spacing: 12px;
+
+        Chip {
+            label: "CAPS";
+            active: caps-lock;
+            accent: #ffb347;
+        }
+
+        Chip {
+            label: "NUM";
+            active: num-lock;
+            accent: #4aa8ff;
+        }
+
+        led-chip := Chip {
+            label: "LED";
+            active: leds-on;
+            accent: root.accent;
+
+            TouchArea {
+                clicked => {
+                    leds-on = !leds-on;
+                    leds-toggled(leds-on);
+                }
+            }
+        }
+    }
+}

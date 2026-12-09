@@ -1,0 +1,468 @@
+import { BakedOrbit as BakedOrbit22 } from "baked-orbit-22.slint";
+import { BakedOrbit } from "baked-orbit.slint";
+import { Afterglow } from "afterglow.slint";
+import { FlowRing } from "flow-ring.slint";
+import { RingGlints } from "ring-glints.slint";
+import "assets/DejaVuSans-Bold.ttf";
+import { Chip, Slide, Toggle } from "controls.slint";
+component Card inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <image> icon;
+    in property <bool> light-card: false;
+    callback tapped();
+    in property <color> accent:#ff39ac;
+    in property <color> surface:#201c31;
+    in property <color> surface-pressed:#31243e;
+    in property <color> outline:transparent;
+    in property <color> ink:#fff7ff;
+    in property <color> ink-soft:#dacfe4;
+    height:66px;border-radius:17px;background:hit.pressed ? root.surface-pressed : root.surface;
+    border-width:1px;border-color:root.outline;
+    Rectangle {x:12px;y:14px;width:4px;height:37px;border-radius:2px;background:root.accent;}
+    Text {x:26px;y:9px;text:root.label;color:root.ink-soft;font-size:11px;font-weight:600;}
+    Text {x:25px;y:24px;text:root.value;color:root.ink;font-size:root.light-card ? 19px : 25px;font-weight:650;}
+    hit := TouchArea { clicked => { root.tapped(); } }
+}
+
+
+component LedStrip inherits Rectangle {
+    in property <int> effect;
+    in property <float> phase;
+    in property <color> tint;
+    in property <float> intensity;
+    background: transparent;
+    in property <color> a; in property <color> b; in property <color> c;
+    // The effect's colour is the rainbow's (a, b, c), not `tint`.
+    in property <bool> mixed;
+    for n in 16: Rectangle {
+        x: n * parent.width / 16; y: parent.height/2 + sin((n*28+root.phase)*1deg)*2px;
+        width: parent.width / 16 - 1px; height: 5px; border-radius: 3px;
+        // 7 heatmap: from seldom (blue) to often (red).
+        background: root.effect == 7 ? hsv(240 - n*16,1,1) : root.effect == 0 || root.mixed ? (n<8 ? root.a.mix(root.b,n/7) : root.b.mix(root.c,(n - 8)/7)) : root.tint;
+        // 5 comet: a head with a tail, going the LEDs' way. 6 reactive: a few
+        // segments flash in turn, as keys being pressed would.
+        opacity: root.effect == 4 ? 0 : root.intensity * (root.effect == 2 ? 0.55+0.45*sin(root.phase*1deg) : root.effect == 3 ? 0.52+0.48*sin((root.phase+n*28)*1deg)
+            : root.effect == 5 ? pow(1 - mod(root.phase/180 + n*0.05, 1), 3) : root.effect == 6 ? pow(max(0, sin((root.phase*2+n*137)*1deg)), 6) : 1);
+    }
+}
+
+export component Display inherits Rectangle {
+    width: 480px; height: 480px; clip: true;
+    in property <int> layer: 2;
+    in property <bool> baked-dense: false;
+    in property <bool> trio: false;
+    in property <bool> baked-orbit: false;
+    private property <int> baked-frame: 0;
+    in property <bool> full-orbit: true;
+    in property <bool> half-density: true;
+    in property <int> orbit-fps: 15;
+    private property <duration> orbit-interval: trio ? 125ms : orbit-fps==30 ? 33ms : orbit-fps==15 ? 67ms : 50ms;
+    private property <float> orbit-angle;
+    Timer {
+        interval: root.baked-orbit ? 67ms : root.orbit-interval;
+        running:root.full-orbit && root.motion && root.panel==0 && root.effect!=4 && root.brightness>0;
+        triggered => {if(root.baked-orbit){root.baked-frame=mod(root.baked-frame+1,128);}else{root.orbit-angle=mod(root.orbit-angle+0.8*root.orbit-interval/33ms,18000);}}
+    }
+    in property <bool> living: true;
+    private property <int> flow-tick: 0;
+    private property <int> idle-slot: 0;
+    in property <bool> sequence-mode: false;
+    in property <image> ribbon-image: [@image-url("assets/ribbon-0-0.png"), @image-url("assets/ribbon-0-1.png"), @image-url("assets/ribbon-0-2.png"), @image-url("assets/ribbon-0-3.png")][palette];
+    out property <float> ring-progress: transitioning && motion && panel==0
+        ? clamp((animation-tick() - transition-start)/420ms,0,1) : 1;
+    // The rainbow's colours: 0 Arcade, 1 Tropical, 2 Ice, 3 Sakura, 4 Pastel,
+    // 5 Gaming. The last two are loops: whoever draws the ribbon (and, later,
+    // the key LEDs) lets their colours travel; the three below are then only
+    // what the still parts of the screen use.
+    in-out property <int> palette: 0;
+    // The way Rainbow, Wave and Comet travel over the keys: 0 across, 1 slanted,
+    // 2 rows, 3 ripple. Reactive: 3 = a ring spreads from the pressed key,
+    // anything else = the key itself lights up.
+    in-out property <int> flow: 0;
+    out property <bool> palette-loops: root.palette>=4;
+    // The case the keyboard sits in: 0 black, 1 translucent pink. The black
+    // case gets a dark screen with light on it; the pink one a pale, frosted
+    // screen with colour in it (the ribbon is then mixed in by multiplying,
+    // see `ribbon-multiplies`).
+    in-out property <int> theme: 0;
+    private property <bool> pink: root.theme==1;
+    out property <bool> ribbon-multiplies: root.pink;
+    private property <color> ink: root.pink ? #5a2343 : #fff7ff;
+    private property <color> ink-soft: root.pink ? #a35e80 : #dacfe4;
+    private property <color> ink-faint: root.pink ? #b5859d : #8f84a0;
+    private property <color> surface: root.pink ? #ffffff80 : #201c31;
+    private property <color> surface-pressed: root.pink ? #ffffffc0 : #31243e;
+    private property <color> surface-outline: root.pink ? #ffffffd0 : transparent;
+    // Sakura (3) has a pale, nearly white pink in the middle. The pale screen
+    // cannot show that (the ribbon is multiplied in there), so its middle is
+    // only a lighter pink.
+    private property <[color]> lights-a: root.pink ? [#ff5a92,#ff6a4d,#2aa7d8,#ff5a92,#ff7fb0,#f0355a] : [#ff39ac,#ff535c,#3cf1ff,#ff5fa2,#ffa8c9,#ff3b3b];
+    private property <[color]> lights-b: root.pink ? [#b56bea,#f09a1c,#4f7ff0,#ff9cc0,#a987f5,#27b04d] : [#6543ff,#ffbe36,#4191ff,#ffdbe8,#c9a8ff,#35e05a];
+    private property <[color]> lights-c: root.pink ? [#2aa7d8,#27b99a,#b06cf0,#d77be0,#56c2e8,#3f6cf0] : [#15efec,#77ffe1,#dc8eff,#f58fd6,#a8e6ff,#3b7bff];
+    out property <color> primary-light: root.lights-a[palette];
+    out property <color> middle-light: root.lights-b[palette];
+    out property <color> edge-light: root.lights-c[palette];
+    in property <bool> caps; in property <bool> ctrl; in property <bool> shift; in property <bool> alt; in property <bool> gui;
+    // The keyboard has no clock of its own. "" = the time is not known: the
+    // corner then shows the typing speed, which the keyboard does know.
+    in property <string> clock: "10:24"; in property <int> wpm; in property <bool> motion: true;
+    // The kb_bridge host (1..4) when the keyboard is plugged into a kb_bridge
+    // that reports it; 0 = not, and then nothing is shown.
+    in property <int> bridge-host: 0;
+    // That host's BLE state: 0 not registered, 1 waiting for the computer,
+    // 2 connected but no input yet, 3 input works. Shown as the dot's colour.
+    in property <int> bridge-state: 3;
+    private property <[color]> bridge-colors: [#8a8496,#ffd23c,#ff8a2a,#35e05a];
+    in-out property <int> panel: 0;
+    in-out property <int> cpi: 800; in-out property <bool> scroll-ball; in-out property <bool> invert;
+    // What the encoders send to the computer is the keymap's business (set in
+    // Vial), not the screen's. The screen acts on a turn only while this
+    // layer is up, where the keymap leaves the encoders free: the centre one
+    // sets how bright the LEDs are, the left one how fast their effect moves.
+    in property <int> led-layer: 5;
+    // 0 rainbow, 1 solid, 2 breathing, 3 wave, 4 off, 5 comet, 6 reactive, 7 heatmap.
+    in-out property <int> effect; in-out property <color> tint: #bd7cff;
+    private property <[string]> effect-names: ["Rainbow","Solid","Breathing","Wave","Off","Comet","Reactive","Heatmap"];
+    // Where the colour of Solid, Breathing, Wave, Comet and Reactive comes
+    // from: 0 `tint`; 1 the layer that is up (layer 0: `tint`); 2 the rainbow
+    // of `palette`, each LED the colour of its place; 3 the typing speed.
+    // The same colours as the LEDs' (agar-mini-led: LAYER_TINTS, wpm_tint).
+    in-out property <int> tint-from: 0; in-out property <int> side-tint-from: 0; in-out property <int> ball-tint-from: 0;
+    private property <color> wpm-tint: hsv(220 - 220*min(root.wpm,120)/120,1,1);
+    private property <[color]> layer-tints: [#3cd8ff,#ffa030,#5cff7a,#ff5fa2,#f2f2ff,#ffe040,#ff4040];
+    private property <color> layer-tint: root.layer-tints[mod(max(root.layer,1) - 1,7)];
+    // The keys' colour as it is right now: what the home screen shows.
+    out property <color> live-tint: root.tint-from==1 && root.layer>0 ? root.layer-tint : root.tint-from==3 ? root.wpm-tint : root.tint;
+    // The keys show the rainbow's colours, whatever the effect.
+    out property <bool> rainbowish: root.effect==0 || (root.tint-from==2 && root.effect!=7);
+    in-out property <float> brightness: 70; in-out property <float> speed: 45;
+    in-out property <bool> editing-color: false;
+    // The side LEDs and the trackball's light do as the keys do, unless they
+    // are given settings of their own (`*-own`) on the Light studio sheet.
+    in-out property <bool> side-own: false; in-out property <int> side-effect; in-out property <int> side-palette; in-out property <int> side-flow;
+    in-out property <color> side-tint: #bd7cff; in-out property <float> side-brightness: 70; in-out property <float> side-speed: 45;
+    in-out property <bool> ball-own: false; in-out property <int> ball-effect; in-out property <int> ball-palette; in-out property <int> ball-flow;
+    in-out property <color> ball-tint: #bd7cff; in-out property <float> ball-brightness: 70; in-out property <float> ball-speed: 45;
+    // Which of them the Light studio sheet is showing: 0 keys, 1 side, 2 ball.
+    // The z- values are what its controls show (the keys' own while the zone
+    // follows the keys); the set- functions write to the zone.
+    private property <int> zone: 0;
+    private property <bool> z-side: root.zone==1 && root.side-own;
+    private property <bool> z-ball: root.zone==2 && root.ball-own;
+    private property <bool> z-follows: root.zone!=0 && !root.z-side && !root.z-ball;
+    private property <int> z-effect: root.z-side ? root.side-effect : root.z-ball ? root.ball-effect : root.effect;
+    private property <int> z-palette: root.z-side ? root.side-palette : root.z-ball ? root.ball-palette : root.palette;
+    private property <int> z-flow: root.z-side ? root.side-flow : root.z-ball ? root.ball-flow : root.flow;
+    private property <color> z-tint: root.z-side ? root.side-tint : root.z-ball ? root.ball-tint : root.tint;
+    private property <float> z-brightness: root.z-side ? root.side-brightness : root.z-ball ? root.ball-brightness : root.brightness;
+    private property <float> z-speed: root.z-side ? root.side-speed : root.z-ball ? root.ball-speed : root.speed;
+    private property <int> z-tint-from: root.z-side ? root.side-tint-from : root.z-ball ? root.ball-tint-from : root.tint-from;
+    private property <color> z-live-tint: root.z-tint-from==1 && root.layer>0 ? root.layer-tint : root.z-tint-from==3 ? root.wpm-tint : root.z-tint;
+    // The effect is chosen on a page of its own: there are too many for a row.
+    private property <bool> picking-effect: false;
+    private property <[int]> effect-choices: root.zone==0 ? [0,1,2,3,5,6,7,4] : [-1,0,1,2,3,5,6,7,4];
+    function set-own(v:bool) { if(root.zone==1){root.side-own=v;} else if(root.zone==2){root.ball-own=v;} }
+    function set-effect(v:int) { if(root.zone==1){root.side-effect=v;} else if(root.zone==2){root.ball-effect=v;} else {root.effect=v;} }
+    function set-palette(v:int) { if(root.zone==1){root.side-palette=v;} else if(root.zone==2){root.ball-palette=v;} else {root.palette=v;} }
+    function set-flow(v:int) { if(root.zone==1){root.side-flow=v;} else if(root.zone==2){root.ball-flow=v;} else {root.flow=v;} }
+    function set-tint(v:color) { if(root.zone==1){root.side-tint=v;} else if(root.zone==2){root.ball-tint=v;} else {root.tint=v;} }
+    function set-brightness(v:float) { if(root.zone==1){root.side-brightness=v;} else if(root.zone==2){root.ball-brightness=v;} else {root.brightness=v;} }
+    function set-tint-from(v:int) { if(root.zone==1){root.side-tint-from=v;} else if(root.zone==2){root.ball-tint-from=v;} else {root.tint-from=v;} }
+    function set-speed(v:float) { if(root.zone==1){root.side-speed=v;} else if(root.zone==2){root.ball-speed=v;} else {root.speed=v;} }
+    // What moves the strips' clock: the zone on the sheet while it is open.
+    private property <int> strip-effect: root.panel==3 ? root.z-effect : root.effect;
+    private property <float> strip-speed: root.panel==3 ? root.z-speed : root.speed;
+    // The panel's own brightness, in percent, and how long nothing has to be
+    // touched or typed before the panel dims / turns off (seconds, 0 = never).
+    // The screen only holds the values; whoever drives the panel acts on them.
+    in-out property <int> screen-brightness: 25;
+    in-out property <int> dim-after: 60;
+    in-out property <int> sleep-after: 600;
+    // The colour being mixed on the Light studio's second page: where on the
+    // colour wheel (degrees) and how far from white (0..1). How bright the
+    // LEDs are is `brightness`, set on the first page.
+    private property <float> hue: 270; private property <float> vividness: 0.5;
+    private property <int> page: 1;
+    changed panel => { root.editing-color=false; root.picking-effect=false; root.zone=0; if(root.panel!=0) {root.transitioning=false;root.page=root.panel;} }
+    private property <float> phase;
+    out property <float> yaw; out property <float> pitch;
+    private property <float> last-x; private property <float> last-y;
+    private property <float> shown-cpi: cpi;
+    animate shown-cpi { duration: root.motion ? 250ms : 0ms; easing: ease-out; }
+    // Input is authoritative. A new event replaces the one outgoing glyph immediately.
+    private property <int> current-digit: 2;
+    private property <int> outgoing-digit: 2;
+    private property <int> direction: 1;
+    private property <duration> transition-start;
+    private property <bool> transitioning: false;
+    private property <float> progress: transitioning && motion && panel==0
+        ? clamp((animation-tick() - transition-start)/245ms,0,1) : 1;
+    private property <float> remaining: (1-progress)*(1-progress)*(1-progress);
+    changed layer => {
+        root.direction = mod(root.layer - root.current-digit + 8,8)==7 ? -1
+            : mod(root.layer - root.current-digit + 8,8)==1 ? 1 : root.layer>=root.current-digit ? 1 : -1;
+        root.outgoing-digit = root.current-digit;
+        root.current-digit = root.layer;
+        root.transitioning = root.motion && root.panel==0;
+        root.transition-start = animation-tick();
+        finish.stop();
+        if(root.transitioning){finish.start();}
+    }
+    finish := Timer {interval:420ms;running:false;triggered=>{self.stop();root.transitioning=false;}}
+    changed motion => {if(!root.motion){finish.stop();root.transitioning=false;}}
+    // Push the ribbon aside, as a drag on the screen does; it swings back by
+    // itself. For the trackball.
+    public function nudge(dx:float, dy:float) {
+        root.yaw = clamp(root.yaw + dx,-45,45);
+        root.pitch = clamp(root.pitch + dy,-32,32);
+    }
+    // One click of the centre / the left encoder.
+    public function turn(delta:int) { if(root.layer==root.led-layer){root.brightness=clamp(root.brightness+delta*5,0,100);} }
+    public function turn-left(delta:int) { if(root.layer==root.led-layer){root.speed=clamp(root.speed+delta*5,0,100);} }
+    Timer {interval: 33ms; running: root.motion && ((root.panel==0 && (root.yaw!=0 || root.pitch!=0 || (!root.full-orbit && root.living && !root.transitioning && root.effect!=4 && root.brightness>0)))
+        || ((root.panel==0 || root.panel==3) && !root.transitioning && root.strip-effect!=4 && root.strip-effect!=1 && root.strip-speed>0)); triggered => {
+        if(root.panel==0){root.yaw = abs(root.yaw)<0.1 ? 0 : root.yaw*0.94;root.pitch = abs(root.pitch)<0.1 ? 0 : root.pitch*0.94;}
+        // Give the far-away LED strip a separate transfer slot.
+        if(root.panel==0 && !root.full-orbit && root.living && !root.transitioning && root.effect!=4 && root.brightness>0){
+            root.idle-slot = mod(root.idle-slot+1,4);
+            if(root.idle-slot!=0){root.flow-tick = mod(root.flow-tick+1,80);}
+            else if(root.effect!=1){root.phase = mod(root.phase+root.speed*0.256,360);}
+        } else if(!root.transitioning && root.strip-effect!=4 && root.strip-effect!=1){root.phase = mod(root.phase+root.strip-speed*0.064,360);}
+    }}
+    if !root.pink: Rectangle {x:0;y:0;width:480px;height:480px;background:#090820;}
+    // Pink case: pale pink that deepens towards one corner. No halos: on a
+    // pale ground the panel's 16-bit colour turns their soft edge into rings.
+    if root.pink: Rectangle {x:0;y:0;width:480px;height:480px;background:@linear-gradient(155deg,#fde9f0 0%,#f8d0de 50%,#f2b9cf 100%);}
+    Image {x:-100px;y:-30px;width:410px;height:375px;source:@image-url("assets/neon-halo.png");image-fit:fill;
+        colorize:root.pink ? #ffffff : root.rainbowish ? root.primary-light : root.live-tint;
+        opacity:root.pink || root.effect==4 ? 0 : root.brightness*0.0031;}
+    Image {x:195px;y:100px;width:405px;height:410px;source:@image-url("assets/neon-halo.png");image-fit:fill;
+        colorize:root.pink ? #ffffff : root.rainbowish ? root.edge-light : root.live-tint;
+        opacity:root.pink || root.effect==4 ? 0 : root.brightness*0.0028;}
+    if root.full-orbit && root.baked-orbit && !root.baked-dense && root.effect!=4: BakedOrbit {
+        x:root.yaw*0.14px; y:39px+root.pitch*0.14px; width:480px; height:360px;
+        tick:root.baked-frame; strength:root.brightness/100;
+        first:root.rainbowish ? root.primary-light : root.live-tint;
+        middle:root.rainbowish ? root.middle-light : root.live-tint.darker(0.25);
+        last:root.rainbowish ? root.edge-light : root.live-tint.brighter(0.22);
+    }
+    if root.full-orbit && root.baked-orbit && root.baked-dense && root.effect!=4: BakedOrbit22 {
+        x:root.yaw*0.14px; y:39px+root.pitch*0.14px; width:480px; height:360px;
+        tick:root.baked-frame; strength:root.brightness/100;
+        first:root.rainbowish ? root.primary-light : root.live-tint;
+        middle:root.rainbowish ? root.middle-light : root.live-tint.darker(0.25);
+        last:root.rainbowish ? root.edge-light : root.live-tint.brighter(0.22);
+    }
+    if root.full-orbit && !root.baked-orbit && root.effect!=4: Afterglow {
+        x:0px; y:39px; width:480px; height:360px;
+        phase:root.orbit-angle; trio:root.trio; half-density:root.half-density; dx:root.yaw; dy:root.pitch;
+        tint:root.live-tint; effect:root.effect; intensity:root.brightness/100; led-phase:root.phase;
+        primary-light:root.primary-light; middle-light:root.middle-light; edge-light:root.edge-light;
+    }
+    if !root.full-orbit && root.living: FlowRing {
+        x:root.yaw*0.14px; y:39px+root.pitch*0.14px; width:480px; height:360px;
+        tick:root.flow-tick;
+        first:root.rainbowish ? root.primary-light : root.live-tint;
+        middle:root.rainbowish ? root.middle-light : root.live-tint;
+        last:root.rainbowish ? root.edge-light : root.live-tint;
+        strength:root.effect==4 ? 0 : root.brightness/100;
+    }
+    if !root.full-orbit && !root.living: Image {
+        x:root.yaw*0.14px; y:39px+root.pitch*0.14px; width:480px; height:360px;
+        source:root.ribbon-image;
+        colorize:root.rainbowish ? transparent : root.live-tint;
+        opacity:root.effect==4 ? 0 : root.brightness/100;
+    }
+    RingGlints {
+        x:root.yaw*0.14px; y:39px+root.pitch*0.14px; width:480px; height:360px;
+        opacity:root.effect==4 ? 0 : root.brightness/100;
+        sector:root.full-orbit || root.sequence-mode || root.ring-progress>=1 ? -1
+            : root.direction>0 ? floor(root.ring-progress*12) : 11-floor(root.ring-progress*12);
+    }
+    TouchArea {x:0;y:66px;width:480px;height:285px;
+        pointer-event(ev) => {if(ev.kind==PointerEventKind.down){root.last-x=self.mouse-x/1px;root.last-y=self.mouse-y/1px;}}
+        moved => {if(self.pressed){
+            root.yaw = clamp(root.yaw+(self.mouse-x/1px - root.last-x)*root.cpi/600,-45,45);
+            root.pitch = clamp(root.pitch+(self.mouse-y/1px - root.last-y)*(root.invert ? -1 : 1)*root.cpi/1200,-32,32);
+            root.last-x=self.mouse-x/1px;root.last-y=self.mouse-y/1px;
+        }}
+    }
+    Text {x:22px;y:17px;text:"A G A R   M I N I";font-size:16px;font-weight:700;color:root.ink;}
+    if root.clock!="": Text {x:385px;y:15px;width:73px;horizontal-alignment:right;text:root.clock;font-size:18px;color:root.ink;}
+    if root.clock=="": Text {x:378px;y:15px;width:48px;horizontal-alignment:right;text:root.wpm;font-size:18px;color:root.ink;}
+    if root.clock=="": Text {x:431px;y:22px;text:"WPM";font-size:10px;font-weight:700;color:root.ink-faint;}
+    // kb_bridge host, only while one is reported. PROVISIONAL place (under the
+    // clock / WPM); the user has not settled where it goes.
+    // The dot left of the text: the BLE state of that host.
+    if root.bridge-host>0: HorizontalLayout {x:298px;y:40px;width:160px;height:20px;alignment:end;spacing:7px;
+        VerticalLayout {alignment:center;
+            Rectangle {width:9px;height:9px;border-radius:4.5px;background:root.bridge-colors[clamp(root.bridge-state,0,3)];}
+        }
+        Text {vertical-alignment:center;text:"KB Bridge " + root.bridge-host;font-size:15px;font-weight:600;color:root.ink;}
+    }
+    // The top bar opens the display settings; the small sun marks it.
+    Rectangle {x:354px;y:17px;width:20px;height:20px;
+        Rectangle {x:6px;y:6px;width:8px;height:8px;border-radius:4px;background:root.ink-soft;}
+        for ray in [{x:9,y:0,w:2,h:3},{x:9,y:17,w:2,h:3},{x:0,y:9,w:3,h:2},{x:17,y:9,w:3,h:2},
+                    {x:3,y:3,w:2,h:2},{x:15,y:3,w:2,h:2},{x:3,y:15,w:2,h:2},{x:15,y:15,w:2,h:2}]:
+            Rectangle {x:ray.x*1px;y:ray.y*1px;width:ray.w*1px;height:ray.h*1px;border-radius:1px;background:root.ink-soft;}
+    }
+    TouchArea {x:0;y:0;width:480px;height:56px;clicked=>{root.panel=4;}}
+    Text {x:0;y:138px;width:480px;horizontal-alignment:center;text:"C U R R E N T   L A Y E R";font-size:13px;font-weight:600;color:root.ink;}
+    // Reserve room for the full glyph throughout its travel, in both directions.
+    if root.progress<1: Text {
+        x:180px;y:135px - root.direction*(1-root.remaining)*17px;
+        width:120px;height:150px;horizontal-alignment:center;vertical-alignment:center;
+        text:root.outgoing-digit;font-family:"DejaVu Sans";font-size:126px;font-weight:800;
+        color:root.direction>0 ? root.primary-light : root.edge-light;opacity:0.50*root.remaining;
+    }
+    Text {
+        x:180px;y:135px + root.direction*root.remaining*17px;
+        width:120px;height:150px;horizontal-alignment:center;vertical-alignment:center;
+        text:root.layer;font-family:"DejaVu Sans";font-size:126px;font-weight:800;color:root.ink;
+    }
+    if root.progress<1: Rectangle {
+        x:240px + root.direction*(root.progress - 0.5)*106px - self.width/2;
+        y:274px;width:12px + 58px*root.remaining;height:2px;border-radius:1px;
+        background:@linear-gradient(90deg,transparent,root.primary-light,root.edge-light,transparent);
+        opacity:1-root.progress;
+    }
+    Text {x:146px + root.direction*root.remaining*7px;y:278px;width:188px;horizontal-alignment:center;
+        text:["Base","Function","Number","Scroll","Mouse","LED settings","Spare","Spare"][root.layer];font-size:24px;font-weight:600;color:root.ink;}
+    // On the LED settings layer: what the two encoders set there.
+    if root.layer==root.led-layer: Text {x:0;y:316px;width:480px;horizontal-alignment:center;
+        text:"LEFT  SPEED "+round(root.speed)+"        CENTER  BRIGHT "+round(root.brightness);font-size:11px;font-weight:700;color:root.ink-soft;}
+    Card {surface:root.surface;surface-pressed:root.surface-pressed;outline:root.surface-outline;ink:root.ink;ink-soft:root.ink-soft;x:14px;y:361px;width:134px;icon:@image-url("assets/ball.svg");accent:root.primary-light;label:"BALL";value:round(root.shown-cpi);tapped=>{root.panel=1;}}
+    Card {surface:root.surface;surface-pressed:root.surface-pressed;outline:root.surface-outline;ink:root.ink;ink-soft:root.ink-soft;x:156px;y:361px;width:137px;icon:@image-url("assets/volume.svg");accent:root.middle-light;label:"DISPLAY";value:root.screen-brightness+"%";tapped=>{root.panel=4;}}
+    Card {surface:root.surface;surface-pressed:root.surface-pressed;outline:root.surface-outline;ink:root.ink;ink-soft:root.ink-soft;x:301px;y:361px;width:165px;icon:@image-url("assets/spark.svg");accent:root.edge-light;label:"LED";light-card:true;value:root.effect-names[root.effect];tapped=>{root.panel=3;}}
+    LedStrip {x:325px;y:408px;width:120px;height:12px;mixed:root.rainbowish;effect:root.effect;phase:root.phase;tint:root.live-tint;a:root.primary-light;b:root.middle-light;c:root.edge-light;intensity:root.brightness/100;}
+    // Lock and modifier keys: five equal tags across the width, lit while held.
+    for key[i] in ["CAPS","CTRL","SHIFT","ALT","GUI"]: Rectangle {
+        private property <bool> held: [root.caps,root.ctrl,root.shift,root.alt,root.gui][i];
+        x:14px+i*92px;y:438px;width:84px;height:28px;border-radius:14px;
+        background:self.held ? root.edge-light : root.pink ? #ffffff60 : #15132b;
+        border-width:1px;border-color:self.held ? root.edge-light : root.pink ? #ffffffd0 : #2c2844;
+        Text {width:100%;height:100%;horizontal-alignment:center;vertical-alignment:center;
+            text:key;font-size:11px;font-weight:700;color:parent.held ? (root.pink ? #ffffff : #090820) : root.ink-faint;}
+    }
+    if root.panel!=0: Rectangle {x:0;y:0;width:480px;height:480px;background:#33213c30; TouchArea {clicked=>{root.panel=0;}}}
+    // Where the sheet is while it slides (the firmware's ribbon hides under it).
+    out property <length> sheet-top: sheet.y;
+    private property <brush> slider-fill: @linear-gradient(90deg, root.primary-light, root.middle-light);
+    // The sheet follows a finger that pulls its head down; let go past
+    // `sheet-close-at` and it closes, otherwise it goes back up.
+    private property <length> sheet-drag;
+    private property <length> sheet-grab;
+    private property <bool> sheet-dragging;
+    private property <length> sheet-close-at: 70px;
+    sheet := Rectangle {
+        x:8px;y:root.panel==0 ? 490px : 93px + root.sheet-drag;width:464px;height:379px;
+        animate y {duration:root.motion && !root.sheet-dragging ? 360ms : 0ms;easing:ease-out;}
+        background:@linear-gradient(145deg,#fffaff 0%,#f5effb 55%,#eae2f5 100%);border-radius:28px;border-width:1px;border-color:white;
+        TouchArea {}
+        // The head of the sheet, left of the close button. Positions are
+        // taken on the panel, not on the sheet, which moves under the finger.
+        TouchArea {x:0;y:0;width:388px;height:78px;
+            pointer-event(ev) => {
+                if(ev.kind==PointerEventKind.down){root.sheet-grab=self.absolute-position.y+self.mouse-y;root.sheet-dragging=true;}
+                if(ev.kind==PointerEventKind.up || ev.kind==PointerEventKind.cancel){
+                    root.sheet-dragging=false;
+                    if(root.sheet-drag>root.sheet-close-at){root.panel=0;}
+                    root.sheet-drag=0;
+                }
+            }
+            moved => {if(self.pressed){root.sheet-drag=max(0px,self.absolute-position.y+self.mouse-y - root.sheet-grab);}}
+        }
+        Rectangle {x:214px;y:10px;width:36px;height:3px;border-radius:2px;background:#cbb7de;}
+        Text {x:24px;y:22px;text:"Q U I C K    S E T T I N G S";font-size:10px;color:#89699c;}
+        Text {x:24px;y:40px;text:["","Trackball","","Light studio","Display"][root.page];font-size:28px;color:#33213f;}
+        Chip {x:396px;y:20px;width:44px;height:44px;border-radius:22px;text:"×";text-size:24px;tapped=>{root.panel=0;}}
+        if root.page==1: Rectangle {x:24px;y:0;width:416px;height:379px;
+            Text {x:0;y:86px;text:root.cpi+" CPI";font-size:36px;color:#543564;}
+            Chip {x:316px;y:88px;width:46px;height:46px;border-radius:23px;text:"−";text-size:22px;tapped=>{root.cpi=max(200,root.cpi - 100);}}
+            Chip {x:370px;y:88px;width:46px;height:46px;border-radius:23px;text:"+";text-size:22px;tapped=>{root.cpi=min(3200,root.cpi+100);}}
+            Slide {x:0;y:142px;width:416px;fill:root.slider-fill;minimum:200;maximum:3200;value:root.cpi;changed(v)=>{root.cpi=round(v/100)*100;}}
+            for preset[i] in [400,800,1200,1600]: Chip {x:i*105px;y:192px;width:101px;height:40px;border-radius:12px;text:preset;selected:root.cpi==preset;tapped=>{root.cpi=preset;}}
+            for name[i] in ["Pointer","Scroll"]: Chip {x:i*212px;y:246px;width:204px;height:44px;text:name;selected:root.scroll-ball==(i==1);tapped=>{root.scroll-ball=i==1;}}
+            Toggle {x:0;y:304px;width:416px;text:"Invert Y";motion:root.motion;checked <=> root.invert;}
+        }
+        if root.page==3 && !root.editing-color && !root.picking-effect: Rectangle {x:20px;y:0;width:424px;height:379px;
+            for name[i] in ["Keys","Side","Ball"]: Chip {x:186px+i*62px;y:26px;width:58px;height:34px;border-radius:12px;text:name;text-size:12px;selected:root.zone==i;tapped=>{root.zone=i;}}
+            LedStrip {x:0;y:84px;width:424px;height:20px;effect:root.z-effect;mixed:root.z-tint-from==2;phase:root.phase;tint:root.z-live-tint;a:root.lights-a[root.z-palette];b:root.lights-b[root.z-palette];c:root.lights-c[root.z-palette];intensity:root.z-brightness/100;}
+            Chip {x:0;y:112px;width:424px;height:40px;border-radius:12px;text-size:14px;
+                text:"Effect:   " + (root.z-follows ? "As keys" : root.effect-names[root.z-effect]) + "   ›";tapped=>{root.picking-effect=true;}}
+            if root.z-follows: Text {x:0;y:176px;width:424px;wrap:word-wrap;font-size:14px;color:#765f85;
+                text:root.zone==1 ? "The side LEDs light up the same as the keys. Pick an effect to set them apart." : "The trackball lights up the same as the keys. Pick an effect to set it apart.";}
+            if !root.z-follows: Rectangle {x:0;y:0;width:424px;height:379px;
+                if root.z-effect==0: Rectangle {x:0;y:162px;width:424px;height:36px;
+                    for name[i] in ["Arcade","Tropical","Ice","Sakura","Pastel","Gaming"]: Chip {x:i*71.6px;y:0;width:66px;height:36px;border-radius:12px;text:name;text-size:12px;selected:root.z-palette==i;tapped=>{root.set-palette(i);}}
+                }
+                if root.z-effect==7: Text {x:0;y:164px;width:424px;wrap:word-wrap;font-size:13px;color:#765f85;
+                    text:"Blue: keys seldom pressed. Red: the keys pressed most. Speed sets how soon they cool.";}
+                if root.z-effect!=0 && root.z-effect!=7: Rectangle {x:0;y:162px;width:424px;height:36px;
+                    for col[i] in [#bd7cff,#ff91ca,#79e7ed,#ffcb8e,#eef5ff]: Rectangle {x:i*52px;y:0;width:46px;height:36px;background:col;border-radius:12px;
+                        border-width:root.z-tint-from==0 && root.z-tint==col?3px:1px;border-color:root.z-tint-from==0 && root.z-tint==col?#432b5c:#dccfe9;TouchArea {clicked=>{root.set-tint(col);root.set-tint-from(0);}}}
+                    // A colour of one's own, or one that changes: by layer, by place (the rainbow), by typing speed.
+                    Chip {x:262px;y:0;width:162px;height:36px;border-radius:12px;text-size:13px;selected:root.z-tint-from!=0;
+                        text:["More colours","By layer","Rainbow","By typing"][root.z-tint-from] + "  ›";
+                        tapped=>{root.hue=root.z-tint.to-hsv().hue;root.vividness=root.z-tint.to-hsv().saturation;root.editing-color=true;}}
+                }
+                Text {x:0;y:208px;text:"Brightness   "+round(root.z-brightness)+"%";font-size:13px;color:#765f85;}
+                Slide {x:0;y:224px;width:424px;fill:root.slider-fill;value:root.z-brightness;changed(v)=>{root.set-brightness(round(v));}}
+                Text {x:0;y:272px;text:"Speed   "+round(root.z-speed)+"%";font-size:13px;color:#765f85;}
+                Slide {x:0;y:288px;width:424px;fill:root.slider-fill;enabled:root.z-effect!=1 && root.z-effect!=4;value:root.z-speed;changed(v)=>{root.set-speed(round(v));}}
+                if root.z-effect==6: Rectangle {x:0;y:334px;width:424px;height:36px;
+                    for name[i] in ["Key","Ripple"]: Chip {x:i*215px;y:0;width:209px;height:36px;border-radius:12px;text:name;text-size:13px;selected:(root.z-flow==3)==(i==1);tapped=>{root.set-flow(i==1 ? 3 : 0);}}
+                }
+                // One light has no direction to travel in. Solid and Breathing
+                // have one only when their colour is the rainbow's.
+                if root.zone!=2 && (root.z-effect==0 || root.z-effect==3 || root.z-effect==5 || (root.z-tint-from==2 && (root.z-effect==1 || root.z-effect==2))): Rectangle {x:0;y:334px;width:424px;height:36px;
+                    for name[i] in ["Across","Slant","Rows","Ripple"]: Chip {x:i*107.5px;y:0;width:101.5px;height:36px;border-radius:12px;text:name;text-size:13px;selected:root.z-flow==i;tapped=>{root.set-flow(i);}}
+                }
+            }
+        }
+        // The effects, two to a row. -1: as the keys (side LEDs and trackball).
+        if root.page==3 && root.picking-effect: Rectangle {x:24px;y:0;width:416px;height:379px;
+            for id[i] in root.effect-choices: Chip {x:mod(i,2)*212px;y:84px+floor(i/2)*(root.zone==0 ? 58px : 51px);width:204px;height:44px;border-radius:12px;
+                text:id<0 ? "As keys" : root.effect-names[id];
+                selected:id<0 ? root.z-follows : !root.z-follows && root.z-effect==id;
+                tapped=>{if(id<0){root.set-own(false);}else{root.set-own(true);root.set-effect(id);} root.picking-effect=false;}}
+        }
+        if root.page==4: Rectangle {x:24px;y:0;width:416px;height:379px;
+            Text {x:0;y:82px;text:"Brightness   "+root.screen-brightness+"%";font-size:13px;color:#765f85;}
+            Slide {x:0;y:96px;width:416px;fill:root.slider-fill;minimum:5;maximum:100;value:root.screen-brightness;changed(v)=>{root.screen-brightness=round(v/5)*5;}}
+            Text {x:0;y:142px;text:"Dim when idle";font-size:13px;color:#765f85;}
+            for secs[i] in [30,60,300,0]: Chip {x:i*105px;y:160px;width:101px;height:38px;border-radius:12px;text:["30 s","1 min","5 min","Never"][i];selected:root.dim-after==secs;tapped=>{root.dim-after=secs;}}
+            Text {x:0;y:208px;text:"Turn off when idle";font-size:13px;color:#765f85;}
+            for secs[i] in [300,600,1800,0]: Chip {x:i*105px;y:226px;width:101px;height:38px;border-radius:12px;text:["5 min","10 min","30 min","Never"][i];selected:root.sleep-after==secs;tapped=>{root.sleep-after=secs;}}
+            Text {x:0;y:274px;text:"Case colour";font-size:13px;color:#765f85;}
+            for name[i] in ["Black","Clear pink"]: Chip {x:i*212px;y:292px;width:204px;height:38px;border-radius:12px;text:name;selected:root.theme==i;tapped=>{root.theme=i;}}
+        }
+        if root.page==3 && root.editing-color: Rectangle {x:24px;y:0;width:416px;height:379px;
+            for name[i] in ["Colour","By layer","Rainbow","By typing"]: Chip {x:i*105px;y:84px;width:101px;height:36px;border-radius:12px;text:name;text-size:12px;selected:root.z-tint-from==i;tapped=>{root.set-tint-from(i);}}
+            if root.z-tint-from==0 || root.z-tint-from==1: Rectangle {x:0;y:0;width:416px;height:379px;
+                Rectangle {x:0;y:132px;width:416px;height:26px;background:root.z-tint;border-radius:10px;border-width:1px;border-color:#dccfe9;}
+                Text {x:0;y:168px;text:root.z-tint-from==1 ? "Colour on layer 0 (each other layer has its own)" : "Colour";font-size:13px;color:#765f85;}
+                Slide {x:0;y:184px;width:416px;fill:transparent;minimum:0;maximum:359;value:root.hue;
+                    track:@linear-gradient(90deg,#ff0000 0%,#ffff00 17%,#00ff00 33%,#00ffff 50%,#0000ff 67%,#ff00ff 83%,#ff0000 100%);
+                    changed(v)=>{root.hue=round(v);root.set-tint(hsv(root.hue,root.vividness,1));}}
+                Text {x:0;y:232px;text:"Vividness   "+round(root.vividness*100)+"%";font-size:13px;color:#765f85;}
+                Slide {x:0;y:248px;width:416px;fill:transparent;minimum:0;maximum:100;value:root.vividness*100;
+                    track:@linear-gradient(90deg,#ffffff,hsv(root.hue,1,1));
+                    changed(v)=>{root.vividness=round(v)/100;root.set-tint(hsv(root.hue,root.vividness,1));}}
+            }
+            if root.z-tint-from==2: Rectangle {x:0;y:0;width:416px;height:379px;
+                Text {x:0;y:136px;width:416px;wrap:word-wrap;font-size:13px;color:#765f85;text:"Each light has the rainbow's colour of its place.";}
+                for name[i] in ["Arcade","Tropical","Ice","Sakura","Pastel","Gaming"]: Chip {x:mod(i,3)*140px;y:168px+floor(i/3)*48px;width:136px;height:40px;border-radius:12px;text:name;text-size:13px;selected:root.z-palette==i;tapped=>{root.set-palette(i);}}
+            }
+            if root.z-tint-from==3: Rectangle {x:0;y:0;width:416px;height:379px;
+                Text {x:0;y:136px;width:416px;wrap:word-wrap;font-size:13px;color:#765f85;text:"The faster you type, the hotter the colour: blue at rest, red at 120 words a minute.";}
+                Rectangle {x:0;y:190px;width:416px;height:26px;border-radius:10px;background:@linear-gradient(90deg,hsv(220,1,1) 0%,hsv(165,1,1) 25%,hsv(110,1,1) 50%,hsv(55,1,1) 75%,hsv(0,1,1) 100%);}
+                Rectangle {x:min(root.wpm,120)/120*408px;y:186px;width:8px;height:34px;border-radius:4px;background:#432b5c;}
+                Text {x:0;y:226px;font-size:13px;color:#765f85;text:"Now: " + root.wpm + " words a minute";}
+            }
+            Chip {x:0;y:296px;width:416px;height:44px;text:"Done";selected:true;tapped=>{root.editing-color=false;}}
+        }
+    }
+}

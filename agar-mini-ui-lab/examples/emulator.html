@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agar Mini 画面エミュレータ</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #14131c; color: #e8e4f2; font: 14px/1.5 system-ui, "Yu Gothic UI", sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; padding: 20px; align-items: flex-start; }
+  .panel { flex: none; }
+  canvas { display: block; width: 480px; height: 480px; max-width: calc(100vw - 40px); height: auto; aspect-ratio: 1;
+           border-radius: 24px; background: #000; touch-action: none; cursor: pointer; box-shadow: 0 0 0 6px #23212f; }
+  .glass { border-radius: 24px; background: #000; box-shadow: 0 0 0 6px #23212f; }
+  .glass canvas { box-shadow: none; transition: opacity 0.1s linear; }
+  .side { flex: 1 1 280px; max-width: 420px; }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  .kind { color: #b9a8e6; margin: 0 0 14px; }
+  .row { margin: 0 0 14px; }
+  .row > span { display: block; color: #a39db8; font-size: 12px; margin-bottom: 4px; }
+  button { font: inherit; color: inherit; background: #262433; border: 1px solid #3a3750; border-radius: 8px;
+           padding: 5px 11px; margin: 0 4px 4px 0; cursor: pointer; }
+  button:hover { background: #312e44; }
+  button.on { background: #6543ff; border-color: #6543ff; color: #fff; }
+  .stat { font-variant-numeric: tabular-nums; color: #cfc8e6; }
+  .note { color: #a39db8; font-size: 12px; border-top: 1px solid #2c2a3b; padding-top: 12px; }
+  .lost { color: #ff8b8b; }
+  .leds { position: relative; margin-top: 16px; width: 480px; height: 158px; border-radius: 10px; background: #0b0a10; box-shadow: 0 0 0 1px #2c2a3b; }
+  .leds i { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 6px; background: #000; box-shadow: 0 0 0 1px #2c2a3b;
+            font: 9px/30px system-ui; text-align: center; color: #0009; font-style: normal; }
+  .leds i.key { cursor: pointer; }
+  .leds i.side { width: 16px; height: 8px; margin: -4px 0 0 -8px; border-radius: 3px; line-height: 8px; font-size: 0; }
+  .leds i.ball { width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 17px; font-size: 0; }
+  .ledsnote { color: #a39db8; font-size: 12px; margin: 6px 0 0; max-width: 480px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="panel"><div class="glass"><canvas id="screen" width="480" height="480"></canvas></div>
+    <div class="leds" id="leds"></div>
+    <p class="ledsnote">キー LED の色を、基板の上の実際の位置に置いたもの(上から見た向き)。数字は数珠つなぎの順番。縁の小さい 8 個は側面 LED(付けない前提)、丸はトラックボールの照明。キーをクリックすると、そのキーを押したことになります(効果が Reactive のときに光り、Heatmap では押した回数で色が変わる)。実機は電流の上限でこれよりずっと暗くなります。</p>
+  </div>
+  <div class="side">
+    <h1>Agar Mini 画面エミュレータ</h1>
+    <p class="kind" id="kind"></p>
+
+    <div class="row"><span>1 秒あたりのコマ数(実機がこの速さで動いた場合の見え方)</span><div id="fps"></div></div>
+    <div class="row" id="strandsRow"><span>リボンの本数</span><div id="strands"></div></div>
+    <div class="row"><span>筐体(画面全体の色づかいが変わる。画面の Display シートでも選べる)</span><div id="themes"></div></div>
+    <div class="row"><span>レインボーの種類(Pastel と Gaming は色が巡る。画面の LED シートでも選べる)</span><div id="palettes"></div></div>
+    <div class="row"><span>LED の色が流れる向き(Rainbow、Wave、Comet のとき。画面の LED シートでも選べる)</span><div id="flows"></div></div>
+    <div class="row"><span>レイヤー(LED の色を By layer にしていると、1 以上で色が変わる)</span><div id="layers"></div></div>
+    <div class="row"><span>エンコーダ(回すとリボンが応える。層 5 では左が LED の速さ、中央が明るさ) / 修飾キー</span>
+      <button data-do="encoder-left&v=-1">左エンコーダ −</button><button data-do="encoder-left&v=1">左エンコーダ +</button>
+      <button data-do="encoder&v=-1">中央エンコーダ −</button><button data-do="encoder&v=1">中央エンコーダ +</button><br>
+      <button data-do="caps">Caps</button><button data-do="ctrl">Ctrl</button><button data-do="shift">Shift</button><button data-do="alt">Alt</button><button data-do="gui">GUI</button><button id="motion" class="on">動き</button>
+    </div>
+    <div class="row"><span>トラックボールを転がす(リボンがその向きへ寄る)</span>
+      <button data-do="ball&dx=-40&dy=0">←</button><button data-do="ball&dx=40&dy=0">→</button><button data-do="ball&dx=0&dy=-40">↑</button><button data-do="ball&dx=0&dy=40">↓</button>
+    </div>
+    <div class="row"><span>打鍵の速さ(WPM)。速いほどリボンが速く流れる。LED の色を By typing にしていると色も変わる。右上にも出る(時刻が届いたときだけ時計になる)</span><div id="wpm"></div>
+      <button id="clock">時刻が届いた</button>
+    </div>
+    <div class="row"><span>放置(操作が無い時間を進める) / パネルの明るさ</span>
+      <button data-do="skip&v=30">30 秒進める</button><button data-do="skip&v=300">5 分進める</button>
+      <button id="absolute">設定した明るさも再現</button><br>
+      <button data-do="notice">PSRAM が無いときの画面(押すたびに切り替え)</button>
+    </div>
+    <div class="row stat" id="stat">接続中…</div>
+    <div class="row stat" id="light"></div>
+    <p class="note">
+      画面はマウスでタッチできます(カードを押すとシートが開きます。リングの上を引くとリボンが寄ります)。<br>
+      ファームウェアと同じ手順で描いています: Slint が画面バッファに描き、変わった範囲だけを「パネル」に送ります。<br>
+      明るさは、ふだんは「設定した明るさ」を基準にした比で見せています(暗くなる・消える動きの確認用)。実機の明るさそのものは PC の画面では分かりません。<br>
+      画面で変えた設定は、エミュレータを起動し直しても残ります(実機が保存するのと同じ形式で <code>target/emulator-settings.bin</code> に書いています。消すと初期値に戻ります)。<br>
+      PC は RP2350 よりずっと速いので、コマ数は実機の速さの測定ではありません。選んだコマ数で動いたらどう見えるかの確認です。
+    </p>
+  </div>
+</main>
+<script>
+const OWN = __OWN__;
+let fps = __FPS__, strands = 22, motion = true, layer = 2;
+const canvas = document.getElementById('screen'), ctx = canvas.getContext('2d');
+const stat = document.getElementById('stat');
+document.getElementById('kind').textContent = OWN
+  ? 'リボン: ファームウェアが線として描く方式(試作)'
+  : 'リボン: 画面(Slint の Path)がそのまま描く方式';
+if (!OWN) document.getElementById('strandsRow').hidden = true;
+
+const send = q => fetch('/do?' + q).catch(() => {});
+function choices(id, values, current, label, pick) {
+  const box = document.getElementById(id);
+  values.forEach(v => {
+    const b = document.createElement('button');
+    b.textContent = label(v);
+    b.className = v === current() ? 'on' : '';
+    b.onclick = () => { pick(v); [...box.children].forEach(c => c.className = ''); b.className = 'on'; };
+    box.appendChild(b);
+  });
+}
+choices('fps', [3, 5, 10, 15, 20, 30], () => fps, v => v, v => { fps = v; });
+choices('strands', [22, 11], () => strands, v => v + ' 本', v => { strands = v; send('strands&v=' + v); });
+let theme = 0;
+choices('themes', [0, 1], () => theme, v => ['黒', '透明ピンク'][v], v => { theme = v; send('theme&v=' + v); });
+const NAMES = ['Arcade', 'Tropical', 'Ice', 'Sakura', 'Pastel', 'Gaming'];
+let palette = 0;
+let flow = 0;
+choices('flows', [0, 1, 2, 3], () => flow, v => ['横', '斜め', '段ごと', '波紋'][v], v => { flow = v; send('flow&v=' + v); });
+choices('palettes', [0, 1, 2, 3, 4, 5], () => palette, v => NAMES[v], v => { palette = v; send('palette&v=' + v); });
+choices('layers', [0, 1, 2, 3, 4, 5, 6, 7], () => layer, v => v, v => { layer = v; send('layer&v=' + v); });
+document.querySelectorAll('button[data-do]').forEach(b => b.onclick = () => send(b.dataset.do));
+let wpm = 0, clock = false;
+choices('wpm', [0, 45, 72, 120], () => wpm, v => v, v => { wpm = v; send('wpm&v=' + v); });
+document.getElementById('clock').onclick = e => { clock = !clock; e.target.className = clock ? 'on' : ''; send('clock&v=' + (clock ? 1 : 0)); };
+const ledBox = document.getElementById('leds');
+fetch('/places').then(r => r.text()).then(text => {
+  // The board: x 30..277.65 mm, y 30..106.2 mm; 4 mm of margin around it.
+  const scale = 480 / 255.65;
+  text.split(';').forEach((place, i, all) => {
+    const [x, y] = place.split(',').map(Number);
+    const s = document.createElement('i');
+    if (i === all.length - 1) s.className = 'ball'; else if (i >= 36) s.className = 'side';
+    else { s.textContent = i; s.className = 'key'; s.onpointerdown = () => send('key&v=' + i); }
+    s.style.left = ((x - 26) * scale) + 'px';
+    s.style.top = ((y - 26) * scale) + 'px';
+    ledBox.appendChild(s);
+  });
+});
+let absolute = false;
+document.getElementById('absolute').onclick = e => { absolute = !absolute; e.target.className = absolute ? 'on' : ''; };
+document.getElementById('motion').onclick = e => {
+  motion = !motion; e.target.className = motion ? 'on' : ''; send('motion&v=' + (motion ? 1 : 0));
+};
+
+// Pointer = finger.
+const at = e => { const r = canvas.getBoundingClientRect();
+  return 'x=' + Math.round((e.clientX - r.left) * 480 / r.width) + '&y=' + Math.round((e.clientY - r.top) * 480 / r.height); };
+let pressed = false, lastMove = 0;
+canvas.onpointerdown = e => { pressed = true; canvas.setPointerCapture(e.pointerId); send('down&' + at(e)); };
+canvas.onpointermove = e => { if (pressed && e.timeStamp - lastMove > 15) { lastMove = e.timeStamp; send('move&' + at(e)); } };
+canvas.onpointerup = canvas.onpointercancel = e => { if (pressed) { pressed = false; send('up&' + at(e)); } };
+canvas.onwheel = e => { e.preventDefault(); send('encoder&v=' + (e.deltaY < 0 ? 1 : -1)); };
+
+// One frame per period; a frame that is late is not caught up.
+let shown = [], next = performance.now();
+async function loop() {
+  const started = performance.now();
+  try {
+    const reply = await fetch('/frame');
+    const pixels = new Uint8ClampedArray(await reply.arrayBuffer());
+    ctx.putImageData(new ImageData(pixels, 480, 480), 0, 0);
+    const now = performance.now();
+    shown.push(now); shown = shown.filter(t => now - t < 2000);
+    stat.className = 'stat';
+    stat.textContent = '表示中: 毎秒 ' + (shown.length / 2).toFixed(1) + ' コマ / このコマで送った範囲: 画面の '
+      + reply.headers.get('X-Sent-Percent') + ' %';
+    (reply.headers.get('X-Leds') || '').split(',').forEach((c, i) => { if (ledBox.children[i]) ledBox.children[i].style.background = '#' + c; });
+    // The panel's brightness command is taken as linear in light; the eye is not (gamma 2.2).
+    const level = +reply.headers.get('X-Light'), full = +reply.headers.get('X-Light-Full') || 255;
+    const share = level / (absolute ? 255 : full);
+    canvas.style.opacity = level === 0 ? 0 : Math.pow(Math.min(1, share), 1 / 2.2);
+    document.getElementById('light').textContent = 'パネルの明るさ: ' + level + ' / 255'
+      + (level === 0 ? '(消灯)' : level < full ? '(暗くしている)' : '');
+  } catch (e) {
+    stat.className = 'stat lost';
+    stat.textContent = 'エミュレータに接続できません(終了しているか、ビルドし直している途中です)';
+  }
+  next = Math.max(next + 1000 / fps, performance.now());
+  setTimeout(loop, Math.max(0, next - performance.now()));
+}
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+Connector,Pin,Frozen_Net,Net,PGA2350_Target,Status,Note
+J2,13,NC_SPARE1,TB_LED_DATA,GP18,ADDED_v1.1,"Trackball light data (WS2812B-V6 on a small LED board, 3.3 V). Uses the first of the two spare contacts; data/interface_40pin_frozen_v1.csv is unchanged. Approved by the user in chat on 2026-11-21."

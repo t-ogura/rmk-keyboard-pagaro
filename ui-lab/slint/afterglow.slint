@@ -1,0 +1,66 @@
+component Trail inherits Path {
+    in property <int> strand;
+    in property <int> ribbon-role: -1;
+    in property <float> phase;
+    in property <float> dx;
+    in property <float> dy;
+    in property <color> left-color;
+    in property <color> mid-color;
+    in property <color> right-color;
+    width:480px;height:360px;viewbox-width:480;viewbox-height:360;
+    fill:transparent;
+    stroke: ribbon-role>=0 ? @linear-gradient(108deg,
+        root.left-color.darker(0.3) 0%,root.left-color.brighter(0.3) 23%,
+        root.mid-color 52%,root.right-color.brighter(0.4) 82%,root.right-color.darker(0.3) 100%) : @linear-gradient(97deg,root.left-color 0%,root.mid-color 51%,root.right-color 100%);
+    stroke-width: ribbon-role==0 ? 8px : ribbon-role==1 ? 3.2px : ribbon-role==2 ? 1.4px : mod(strand,7)==0 ? 2.4px : 1px;
+    pure function radius(a:angle)->float { return 136+1.25*strand+15*sin(3*a+(phase+strand*4.3)*1deg); }
+    pure function px(a:angle)->float { return 239+1.2*cos(a)*radius(a)+dx*sin(a); }
+    pure function py(a:angle)->float { return 179+0.78*sin(a)*radius(a)+32*sin(2*a+(37+phase*0.42)*1deg)+dy*cos(a); }
+    pure function tx(a:angle)->float { return 1.2*(45*cos(3*a+(phase+strand*4.3)*1deg)*cos(a) - radius(a)*sin(a))+dx*cos(a); }
+    pure function ty(a:angle)->float { return 0.78*(45*cos(3*a+(phase+strand*4.3)*1deg)*sin(a)+radius(a)*cos(a))+64*cos(2*a+(37+phase*0.42)*1deg) - dy*sin(a); }
+    MoveTo {x:root.px(0deg);y:root.py(0deg);}
+    CubicTo {control-1-x:root.px(0deg)+0.087266*root.tx(0deg);control-1-y:root.py(0deg)+0.087266*root.ty(0deg);control-2-x:root.px(15deg) - 0.087266*root.tx(15deg);control-2-y:root.py(15deg) - 0.087266*root.ty(15deg);x:root.px(15deg);y:root.py(15deg);}
+    CubicTo {control-1-x:root.px(15deg)+0.087266*root.tx(15deg);control-1-y:root.py(15deg)+0.087266*root.ty(15deg);control-2-x:root.px(30deg) - 0.087266*root.tx(30deg);control-2-y:root.py(30deg) - 0.087266*root.ty(30deg);x:root.px(30deg);y:root.py(30deg);}
+    CubicTo {control-1-x:root.px(30deg)+0.087266*root.tx(30deg);control-1-y:root.py(30deg)+0.087266*root.ty(30deg);control-2-x:root.px(45deg) - 0.087266*root.tx(45deg);control-2-y:root.py(45deg) - 0.087266*root.ty(45deg);x:root.px(45deg);y:root.py(45deg);}
+    CubicTo {control-1-x:root.px(45deg)+0.087266*root.tx(45deg);control-1-y:root.py(45deg)+0.087266*root.ty(45deg);control-2-x:root.px(60deg) - 0.087266*root.tx(60deg);control-2-y:root.py(60deg) - 0.087266*root.ty(60deg);x:root.px(60deg);y:root.py(60deg);}
+    CubicTo {control-1-x:root.px(60deg)+0.087266*root.tx(60deg);control-1-y:root.py(60deg)+0.087266*root.ty(60deg);control-2-x:root.px(75deg) - 0.087266*root.tx(75deg);control-2-y:root.py(75deg) - 0.087266*root.ty(75deg);x:root.px(75deg);y:root.py(75deg);}
+    CubicTo {control-1-x:root.px(75deg)+0.087266*root.tx(75deg);control-1-y:root.py(75deg)+0.087266*root.ty(75deg);control-2-x:root.px(90deg) - 0.087266*root.tx(90deg);control-2-y:root.py(90deg) - 0.087266*root.ty(90deg);x:root.px(90deg);y:root.py(90deg);}
+    CubicTo {control-1-x:root.px(90deg)+0.087266*root.tx(90deg);control-1-y:root.py(90deg)+0.087266*root.ty(90deg);control-2-x:root.px(105deg) - 0.087266*root.tx(105deg);control-2-y:root.py(105deg) - 0.087266*root.ty(105deg);x:root.px(105deg);y:root.py(105deg);}
+    CubicTo {control-1-x:root.px(105deg)+0.087266*root.tx(105deg);control-1-y:root.py(105deg)+0.087266*root.ty(105deg);control-2-x:root.px(120deg) - 0.087266*root.tx(120deg);control-2-y:root.py(120deg) - 0.087266*root.ty(120deg);x:root.px(120deg);y:root.py(120deg);}
+    CubicTo {control-1-x:root.px(120deg)+0.087266*root.tx(120deg);control-1-y:root.py(120deg)+0.087266*root.ty(120deg);control-2-x:root.px(135deg) - 0.087266*root.tx(135deg);control-2-y:root.py(135deg) - 0.087266*root.ty(135deg);x:root.px(135deg);y:root.py(135deg);}
+    CubicTo {control-1-x:root.px(135deg)+0.087266*root.tx(135deg);control-1-y:root.py(135deg)+0.087266*root.ty(135deg);control-2-x:root.px(150deg) - 0.087266*root.tx(150deg);control-2-y:root.py(150deg) - 0.087266*root.ty(150deg);x:root.px(150deg);y:root.py(150deg);}
+    CubicTo {control-1-x:root.px(150deg)+0.087266*root.tx(150deg);control-1-y:root.py(150deg)+0.087266*root.ty(150deg);control-2-x:root.px(165deg) - 0.087266*root.tx(165deg);control-2-y:root.py(165deg) - 0.087266*root.ty(165deg);x:root.px(165deg);y:root.py(165deg);}
+    CubicTo {control-1-x:root.px(165deg)+0.087266*root.tx(165deg);control-1-y:root.py(165deg)+0.087266*root.ty(165deg);control-2-x:root.px(180deg) - 0.087266*root.tx(180deg);control-2-y:root.py(180deg) - 0.087266*root.ty(180deg);x:root.px(180deg);y:root.py(180deg);}
+    CubicTo {control-1-x:root.px(180deg)+0.087266*root.tx(180deg);control-1-y:root.py(180deg)+0.087266*root.ty(180deg);control-2-x:root.px(195deg) - 0.087266*root.tx(195deg);control-2-y:root.py(195deg) - 0.087266*root.ty(195deg);x:root.px(195deg);y:root.py(195deg);}
+    CubicTo {control-1-x:root.px(195deg)+0.087266*root.tx(195deg);control-1-y:root.py(195deg)+0.087266*root.ty(195deg);control-2-x:root.px(210deg) - 0.087266*root.tx(210deg);control-2-y:root.py(210deg) - 0.087266*root.ty(210deg);x:root.px(210deg);y:root.py(210deg);}
+    CubicTo {control-1-x:root.px(210deg)+0.087266*root.tx(210deg);control-1-y:root.py(210deg)+0.087266*root.ty(210deg);control-2-x:root.px(225deg) - 0.087266*root.tx(225deg);control-2-y:root.py(225deg) - 0.087266*root.ty(225deg);x:root.px(225deg);y:root.py(225deg);}
+    CubicTo {control-1-x:root.px(225deg)+0.087266*root.tx(225deg);control-1-y:root.py(225deg)+0.087266*root.ty(225deg);control-2-x:root.px(240deg) - 0.087266*root.tx(240deg);control-2-y:root.py(240deg) - 0.087266*root.ty(240deg);x:root.px(240deg);y:root.py(240deg);}
+    CubicTo {control-1-x:root.px(240deg)+0.087266*root.tx(240deg);control-1-y:root.py(240deg)+0.087266*root.ty(240deg);control-2-x:root.px(255deg) - 0.087266*root.tx(255deg);control-2-y:root.py(255deg) - 0.087266*root.ty(255deg);x:root.px(255deg);y:root.py(255deg);}
+    CubicTo {control-1-x:root.px(255deg)+0.087266*root.tx(255deg);control-1-y:root.py(255deg)+0.087266*root.ty(255deg);control-2-x:root.px(270deg) - 0.087266*root.tx(270deg);control-2-y:root.py(270deg) - 0.087266*root.ty(270deg);x:root.px(270deg);y:root.py(270deg);}
+    CubicTo {control-1-x:root.px(270deg)+0.087266*root.tx(270deg);control-1-y:root.py(270deg)+0.087266*root.ty(270deg);control-2-x:root.px(285deg) - 0.087266*root.tx(285deg);control-2-y:root.py(285deg) - 0.087266*root.ty(285deg);x:root.px(285deg);y:root.py(285deg);}
+    CubicTo {control-1-x:root.px(285deg)+0.087266*root.tx(285deg);control-1-y:root.py(285deg)+0.087266*root.ty(285deg);control-2-x:root.px(300deg) - 0.087266*root.tx(300deg);control-2-y:root.py(300deg) - 0.087266*root.ty(300deg);x:root.px(300deg);y:root.py(300deg);}
+    CubicTo {control-1-x:root.px(300deg)+0.087266*root.tx(300deg);control-1-y:root.py(300deg)+0.087266*root.ty(300deg);control-2-x:root.px(315deg) - 0.087266*root.tx(315deg);control-2-y:root.py(315deg) - 0.087266*root.ty(315deg);x:root.px(315deg);y:root.py(315deg);}
+    CubicTo {control-1-x:root.px(315deg)+0.087266*root.tx(315deg);control-1-y:root.py(315deg)+0.087266*root.ty(315deg);control-2-x:root.px(330deg) - 0.087266*root.tx(330deg);control-2-y:root.py(330deg) - 0.087266*root.ty(330deg);x:root.px(330deg);y:root.py(330deg);}
+    CubicTo {control-1-x:root.px(330deg)+0.087266*root.tx(330deg);control-1-y:root.py(330deg)+0.087266*root.ty(330deg);control-2-x:root.px(345deg) - 0.087266*root.tx(345deg);control-2-y:root.py(345deg) - 0.087266*root.ty(345deg);x:root.px(345deg);y:root.py(345deg);}
+    CubicTo {control-1-x:root.px(345deg)+0.087266*root.tx(345deg);control-1-y:root.py(345deg)+0.087266*root.ty(345deg);control-2-x:root.px(360deg) - 0.087266*root.tx(360deg);control-2-y:root.py(360deg) - 0.087266*root.ty(360deg);x:root.px(360deg);y:root.py(360deg);}
+    Close {}
+}
+export component Afterglow inherits Rectangle {
+    in property <float> phase;
+    in property <float> dx;
+    in property <float> dy;
+    in property <color> tint;
+    in property <int> effect;
+    in property <float> intensity;
+    in property <float> led-phase;
+    in property <color> primary-light; in property <color> middle-light; in property <color> edge-light;
+    property <color> a:effect==0 ? primary-light : tint;
+    property <color> b:effect==0 ? middle-light : tint.darker(0.25);
+    property <color> c:effect==0 ? edge-light : tint.brighter(0.22);
+    in property <bool> trio:false;
+    in property <bool> half-density: false;
+    for n in (root.trio ? 3 : root.half-density ? 11 : 22): Trail {x:0;y:0;ribbon-role:root.trio ? n : -1;strand:root.trio ? [0,12,21][n] : root.half-density ? round(n*21/10) : n;phase:root.phase;dx:root.dx;dy:root.dy;
+        left-color:root.a;mid-color:root.b;right-color:root.c;
+        opacity:root.effect==4 ? 0 : root.intensity*(root.trio ? [0.46,0.95,1.0][n] : 0.44+self.strand*0.026)*(root.effect==2 ? 0.58+0.42*sin(root.led-phase*1deg) : root.effect==3 ? 0.56+0.44*sin((root.led-phase+self.strand*10)*1deg) : 1);
+    }
+}

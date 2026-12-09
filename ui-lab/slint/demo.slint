@@ -1,0 +1,59 @@
+import { Display } from "display.slint";
+import { RingFrames } from "ring-frames.slint";
+import { Button } from "std-widgets.slint";
+export component Workbench inherits Window {
+    title:"Agar Mini / Neon Afterglow";width:480px;height:742px;background:#f5f1f8;
+    in-out property <int> layer:2;
+    in-out property <int> panel <=> device.panel;
+    in-out property <bool> motion:true;
+    in-out property <[bool]> keys:[false,false,false,false,false];
+    out property <int> cpi: device.cpi;
+    out property <int> volume: device.volume;
+    out property <int> effect: device.effect;
+    out property <int> mode: device.mode;
+    out property <float> brightness: device.brightness;
+    out property <float> speed: device.speed;
+    out property <bool> invert: device.invert;
+    in-out property <int> palette: 0;
+    in-out property <bool> dense:true;
+    in-out property <bool> trio:false;
+    in-out property <bool> baked:true;
+    in-out property <bool> full-orbit:true;
+    in-out property <bool> half-density:true;
+    in-out property <int> orbit-fps:15;
+    in-out property <bool> living:true;
+    in-out property <bool> sequence: false;
+    device := Display {x:0;y:0;layer:root.layer;baked-orbit:root.baked;baked-dense:root.dense;trio:root.trio;full-orbit:root.full-orbit;half-density:root.half-density;orbit-fps:root.orbit-fps;sequence-mode:root.sequence;living:root.living;
+        ribbon-image:RingFrames.sequence-image(root.sequence ? round(5*sin(self.ring-progress*180deg)) : 0,root.palette);palette:root.palette;motion:root.motion;caps:root.keys[0];ctrl:root.keys[1];shift:root.keys[2];alt:root.keys[3];gui:root.keys[4];}
+    HorizontalLayout {x:8px;y:489px;width:464px;height:33px;spacing:4px;
+        Button {text:"Layer −";clicked=>{root.layer=mod(root.layer+7,8);}}
+        Button {text:"Layer +";clicked=>{root.layer=mod(root.layer+1,8);}}
+        Button {text:"Enc −";clicked=>{device.turn(-1);}}
+        Button {text:"Enc +";clicked=>{device.turn(1);}}
+        Button {text:root.motion?"Pause":"Play";clicked=>{root.motion=!root.motion;}}
+    }
+    HorizontalLayout {x:8px;y:531px;width:464px;height:32px;spacing:4px;
+        for name[i] in ["Caps","Ctrl","Shift","Alt","GUI"]: Button {text:name;primary:root.keys[i];clicked=>{root.keys[i]=!root.keys[i];}}
+    }
+    HorizontalLayout {x:8px;y:574px;width:464px;height:34px;spacing:4px;
+        for name[i] in ["Arcade","Tropical","Ice","Pink"]: Button {text:name;primary:root.palette==i;clicked=>{root.palette=i;}}
+    }
+    HorizontalLayout {x:8px;y:616px;width:464px;height:32px;spacing:4px;
+        Button {text:"Baked 11";primary:root.full-orbit && root.baked && !root.dense;clicked=>{root.dense=false;root.full-orbit=true;root.baked=true;}}
+        Button {text:"Living ring";primary:!root.full-orbit && root.living;clicked=>{root.full-orbit=false;root.sequence=false;root.living=true;}}
+        Button {text:"Arc sweep";primary:!root.full-orbit && !root.living && !root.sequence;clicked=>{root.full-orbit=false;root.living=false;root.sequence=false;}}
+        Button {text:"Curve sequence";primary:!root.full-orbit && root.sequence;clicked=>{root.full-orbit=false;root.living=false;root.sequence=true;}}
+    }
+    HorizontalLayout {x:8px;y:658px;width:464px;height:32px;spacing:4px;
+        for count in [11,22]: Button {text:count+" lines"; primary:!root.trio && !root.baked && root.full-orbit && root.half-density==(count==11);
+            clicked=>{root.trio=false;root.baked=false;root.full-orbit=true;root.half-density=count==11;}}
+        for fps in [15,20,30]: Button {text:fps+" fps";primary:!root.trio && !root.baked && root.full-orbit && root.orbit-fps==fps;
+            clicked=>{root.trio=false;root.baked=false;root.full-orbit=true;root.orbit-fps=fps;}}
+    }
+    HorizontalLayout {x:8px;y:700px;width:464px;height:32px;spacing:4px;
+        Button {text:"Baked 22  /  15 fps";primary:root.full-orbit && root.baked && root.dense;
+            clicked=>{root.full-orbit=true;root.baked=true;root.dense=true;root.trio=false;}}
+        Button {text:"3 ribbons  /  8 fps";primary:root.full-orbit && !root.baked && root.trio;
+            clicked=>{root.full-orbit=true;root.baked=false;root.trio=true;}}
+    }
+}

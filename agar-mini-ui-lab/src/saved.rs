@@ -1,0 +1,257 @@
+//! The screen's settings as bytes, for the keyboard's storage: four slots of
+//! at most 16 bytes each (RMK's `store_user_data`).
+//!
+//! Each slot starts with a version. A slot that is missing, too short or of
+//! another version leaves its settings as they are; a value out of range is
+//! pulled into range. So nothing read back can put the screen into a state
+//! its own controls could not reach.
+
+use crate::{EFFECT_MAX, LedLight, Settings, TINT_FROM_MAX, Zone};
+
+/// The most one slot may hold (RMK: `USER_DATA_MAX_SIZE`).
+pub const SLOT_MAX: usize = 16;
+/// 0: trackball and display, 1: the keys' light, 2: the side LEDs', 3: the
+/// trackball's light.
+pub const SLOTS: usize = 4;
+
+/// Slot 0. 2: the encoders' roles left the screen (2026-11-30).
+const VERSION: u8 = 2;
+/// Slot 1. 4: where the colour comes from came (2026-12-01).
+const VERSION_KEYS: u8 = 4;
+/// Slots 2 and 3. 2: the same.
+const VERSION_ZONE: u8 = 2;
+
+/// What goes to and comes from storage.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Stored {
+    bytes: [[u8; SLOT_MAX]; SLOTS],
+    lengths: [u8; SLOTS],
+}
+
+impl Stored {
+    /// What slot `slot` holds; nothing for a slot nothing was stored in.
+    pub fn slot(&self, slot: usize) -> &[u8] {
+        match self.lengths.get(slot) {
+            Some(&length) => &self.bytes[slot][..(length as usize).min(SLOT_MAX)],
+            None => &[],
+        }
+    }
+
+    /// What was read from a slot. Too long for a slot, or no such slot: ignored.
+    pub fn set(&mut self, slot: usize, bytes: &[u8]) {
+        if slot < SLOTS && bytes.len() <= SLOT_MAX {
+            self.bytes[slot][..bytes.len()].copy_from_slice(bytes);
+            self.lengths[slot] = bytes.len() as u8;
+        }
+    }
+
+    /// From what was read: `None` for a slot nothing was ever stored in.
+    pub fn from_slots(slots: [Option<&[u8]>; SLOTS]) -> Self {
+        let mut stored = Self::default();
+        for (slot, bytes) in slots.into_iter().enumerate() {
+            if let Some(bytes) = bytes {
+                stored.set(slot, bytes);
+            }
+        }
+        stored
+    }
+}
+
+fn zone_bytes(zone: &Zone) -> [u8; 11] {
+    let l = zone.light;
+    [VERSION_ZONE, zone.own as u8, l.effect, l.palette, l.rgb.0, l.rgb.1, l.rgb.2, l.brightness, l.speed, l.flow, l.tint_from]
+}
+
+fn zone_from(bytes: &[u8], zone: &mut Zone) {
+    if let [VERSION_ZONE, own, effect, palette, r, g, b, brightness, speed, flow, tint_from] = *bytes {
+        *zone = Zone {
+            own: own != 0,
+            light: LedLight {
+                effect: effect.min(EFFECT_MAX),
+                rgb: (r, g, b),
+                tint_from: tint_from.min(TINT_FROM_MAX),
+                brightness: brightness.min(100),
+                speed: speed.min(100),
+                palette: palette.min(5),
+                flow: flow.min(3),
+            },
+        };
+    }
+}
+
+pub fn encode(s: &Settings) -> Stored {
+    let flags = s.scroll_ball as u8 | (s.invert_y as u8) << 1 | (s.theme.min(1)) << 2;
+    let (dim, off) = (s.dim_after_s.to_le_bytes(), s.off_after_s.to_le_bytes());
+    let general = [VERSION, (s.cpi / 100) as u8, flags, s.screen_brightness, dim[0], dim[1], off[0], off[1]];
+    let keys = [
+        VERSION_KEYS,
+        s.led_effect,
+        s.palette,
+        s.led_rgb.0,
+        s.led_rgb.1,
+        s.led_rgb.2,
+        s.led_brightness,
+        s.led_speed,
+        s.led_flow,
+        s.led_tint_from,
+    ];
+    Stored::from_slots([Some(&general), Some(&keys), Some(&zone_bytes(&s.side)), Some(&zone_bytes(&s.ball))])
+}
+
+/// `base` with whatever `stored` holds laid over it.
+pub fn decode(stored: &Stored, base: Settings) -> Settings {
+    let mut s = base;
+    if let [VERSION, cpi, flags, screen, dim0, dim1, off0, off1] = *stored.slot(0) {
+        s.cpi = (cpi as u16 * 100).clamp(200, 3200);
+        s.scroll_ball = flags & 1 != 0;
+        s.invert_y = flags & 2 != 0;
+        s.theme = (flags >> 2) & 1;
+        s.screen_brightness = screen.clamp(5, 100);
+        s.dim_after_s = u16::from_le_bytes([dim0, dim1]);
+        s.off_after_s = u16::from_le_bytes([off0, off1]);
+    }
+    if let [VERSION_KEYS, effect, palette, r, g, b, brightness, speed, flow, tint_from] = *stored.slot(1) {
+        s.led_effect = effect.min(EFFECT_MAX);
+        s.led_tint_from = tint_from.min(TINT_FROM_MAX);
+        s.palette = palette.min(5);
+        s.led_rgb = (r, g, b);
+        s.led_brightness = brightness.min(100);
+        s.led_speed = speed.min(100);
+        s.led_flow = flow.min(3);
+    }
+    zone_from(stored.slot(2), &mut s.side);
+    zone_from(stored.slot(3), &mut s.ball);
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FOLLOWS: Zone = Zone {
+        own: false,
+        light: LedLight { effect: 0, rgb: (189, 124, 255), tint_from: 0, brightness: 70, speed: 45, palette: 0, flow: 0 },
+    };
+
+    fn defaults() -> Settings {
+        Settings {
+            cpi: 800,
+            scroll_ball: false,
+            invert_y: false,
+            led_effect: 0,
+            led_rgb: (189, 124, 255),
+            led_tint_from: 0,
+            led_brightness: 70,
+            led_speed: 45,
+            led_flow: 0,
+            palette: 0,
+            theme: 0,
+            screen_brightness: 25,
+            dim_after_s: 60,
+            off_after_s: 600,
+            side: FOLLOWS,
+            ball: FOLLOWS,
+        }
+    }
+
+    #[test]
+    fn what_is_stored_comes_back() {
+        let changed = Settings {
+            cpi: 1600,
+            scroll_ball: true,
+            invert_y: true,
+            led_effect: 6,
+            led_rgb: (1, 2, 3),
+            led_tint_from: 2,
+            led_brightness: 100,
+            led_speed: 0,
+            led_flow: 3,
+            palette: 5,
+            theme: 1,
+            screen_brightness: 85,
+            dim_after_s: 0,
+            off_after_s: 1800,
+            side: Zone { own: true, light: LedLight { effect: 7, rgb: (9, 8, 7), tint_from: 3, brightness: 20, speed: 100, palette: 3, flow: 2 } },
+            ball: Zone { own: true, light: LedLight { effect: 4, rgb: (255, 0, 255), tint_from: 0, brightness: 0, speed: 1, palette: 4, flow: 1 } },
+        };
+        let stored = encode(&changed);
+        assert!((0..SLOTS).all(|slot| !stored.slot(slot).is_empty() && stored.slot(slot).len() <= SLOT_MAX));
+        assert_eq!(decode(&stored, defaults()), changed);
+        assert_eq!(decode(&encode(&defaults()), changed), defaults());
+    }
+
+    #[test]
+    fn nothing_stored_changes_nothing() {
+        assert_eq!(decode(&Stored::default(), defaults()), defaults());
+        assert_eq!(decode(&Stored::from_slots([None; SLOTS]), defaults()), defaults());
+        assert!(Stored::default().slot(SLOTS).is_empty());
+    }
+
+    #[test]
+    fn one_slot_alone_is_enough() {
+        let mut lights = defaults();
+        lights.palette = 4;
+        lights.ball.own = true;
+        let stored = encode(&lights);
+        let only_keys = Stored::from_slots([None, Some(stored.slot(1)), None, None]);
+        assert_eq!(decode(&only_keys, defaults()).palette, 4);
+        assert_eq!(decode(&only_keys, defaults()).cpi, 800);
+        assert!(!decode(&only_keys, defaults()).ball.own);
+        let only_ball = Stored::from_slots([None, None, None, Some(stored.slot(3))]);
+        assert!(decode(&only_ball, defaults()).ball.own);
+        assert_eq!(decode(&only_ball, defaults()).palette, 0);
+    }
+
+    #[test]
+    fn a_zone_keeps_its_light_while_it_follows() {
+        let mut s = defaults();
+        s.side = Zone { own: false, light: LedLight { effect: 2, rgb: (1, 2, 3), tint_from: 1, brightness: 5, speed: 6, palette: 2, flow: 1 } };
+        assert_eq!(decode(&encode(&s), defaults()).side, s.side);
+    }
+
+    #[test]
+    fn another_version_or_length_is_ignored() {
+        let stored = encode(&Settings { cpi: 1600, palette: 3, side: Zone { own: true, ..FOLLOWS }, ..defaults() });
+        let mut other = Stored::default();
+        for slot in 0..SLOTS {
+            let mut bytes = stored.slot(slot).to_vec();
+            bytes[0] = 200;
+            other.set(slot, &bytes);
+        }
+        assert_eq!(decode(&other, defaults()), defaults());
+        let short = Stored::from_slots([
+            Some(&stored.slot(0)[..5]),
+            Some(&stored.slot(1)[..8]),
+            Some(&stored.slot(2)[..10]),
+            Some(&stored.slot(3)[..1]),
+        ]);
+        assert_eq!(decode(&short, defaults()), defaults());
+        // What version 1 wrote (12 bytes, the encoders' roles among them).
+        let old = Stored::from_slots([Some(&[1, 16, 0, 0, 1, 2, 2, 25, 60, 0, 88, 2]), None, None, None]);
+        assert_eq!(decode(&old, defaults()), defaults());
+        // The keys' and a zone's light before the layer's colour came (versions 3 and 1).
+        let old = Stored::from_slots([None, Some(&[3, 3, 5, 1, 2, 3, 100, 0, 2]), Some(&[1, 1, 2, 5, 1, 2, 3, 100, 0, 2]), None]);
+        assert_eq!(decode(&old, defaults()), defaults());
+        let long = Stored::from_slots([Some(&[VERSION; 17]), None, None, None]);
+        assert_eq!(decode(&long, defaults()), defaults());
+    }
+
+    #[test]
+    fn values_out_of_range_are_pulled_in() {
+        let wild = Stored::from_slots([
+            Some(&[VERSION, 255, 0xFF, 0, 0, 0, 0, 0]),
+            Some(&[VERSION_KEYS, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
+            Some(&[VERSION_ZONE, 7, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
+            None,
+        ]);
+        let s = decode(&wild, defaults());
+        assert_eq!((s.cpi, s.screen_brightness), (3200, 5));
+        let slow = Stored::from_slots([Some(&[VERSION, 0, 0, 255, 0, 0, 0, 0]), None, None, None]);
+        assert_eq!((decode(&slow, defaults()).cpi, decode(&slow, defaults()).screen_brightness), (200, 100));
+        assert_eq!((s.led_effect, s.palette, s.led_brightness, s.led_speed, s.led_flow, s.theme), (7, 5, 100, 100, 3, 1));
+        assert_eq!((s.led_tint_from, s.side.light.tint_from), (3, 3));
+        let side = s.side.light;
+        assert!(s.side.own);
+        assert_eq!((side.effect, side.palette, side.brightness, side.speed, side.flow), (7, 5, 100, 100, 3));
+    }
+}

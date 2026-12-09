@@ -1,0 +1,7 @@
+# The Rust that builds the firmware: stable, with the RP2350's target (Arm
+# Cortex-M33) and llvm-tools (for `cargo objcopy`). Last built with
+# rustc 1.100.0 (2026-11-09).
+[toolchain]
+channel = "stable"
+targets = ["thumbv8m.main-none-eabihf"]
+components = ["llvm-tools"]

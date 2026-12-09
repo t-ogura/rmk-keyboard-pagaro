@@ -1,0 +1,94 @@
+[package]
+name = "agar-mini-ui-lab"
+version = "0.1.0"
+description = "Trial port of the ui-lab screen (../ui-lab/slint, edited there) to the Agar Mini firmware: Slint software renderer, 480 x 480, drawn into a frame buffer."
+edition = "2024"
+# Slint on a microcontroller is GPLv3 or commercial, as for ../agar-mini-ui.
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = [
+    "compat-1-2",
+    "unsafe-single-threaded",
+    "libm",
+    "renderer-software",
+    # The ui-lab screen draws its ribbon with `Path`. The software renderer
+    # only draws paths with this feature, and only into a frame buffer.
+    "software-renderer-path",
+] }
+
+# Used by the own-ribbon feature only (sin, cos, sqrt without std).
+libm = { version = "0.2", optional = true }
+
+# Used by the own-backdrop feature only: `experimental` opens the renderer's
+# hook for filling the background (`TargetPixelBuffer`, `render_into_buffer`).
+# It is the crate `slint` itself draws with, and has to be the very same
+# version (it promises nothing from one version to the next).
+i-slint-renderer-software = { version = "=1.19.0", default-features = false, features = [
+    "experimental",
+], optional = true }
+
+[features]
+# Draw the ribbon in Rust (src/ribbon.rs) instead of with Slint paths: the
+# build takes `Afterglow` out of its copy of the screen.
+own-ribbon = ["dep:libm"]
+# Draw the LED strip of the home screen in a small window of its own instead
+# of in the screen (see `Ui::update_strip`): the build takes it out of its
+# copy of the screen. It is the one thing there that moves all the time, and
+# for the screen to redraw it costs 34 ms on the RP2350, whatever its size.
+own-strip = []
+# Draw the screen's ground (its background and the two soft lights on it) once
+# into a picture, and copy from that picture under everything that is redrawn
+# instead of blending the lights again (see `Ui::update_backdrop`).
+own-backdrop = ["dep:i-slint-renderer-software"]
+# A sheet is in its place at once instead of sliding in and out, and what it
+# hides is not drawn (see `quick_sheet` in build.rs). On the RP2350 a sheet
+# took three frames of 0.35 to 0.5 s to open; the slide was over before the
+# second of them was on the panel.
+quick-sheet = []
+# Buttons answer a finger that comes down a little outside them (see
+# `wide_touch` in build.rs). They look the same; on the panel they are small
+# for a finger (the user, 2026-12-07: "ボタン類が小さいので少し触りにくい").
+wide-touch = []
+# What is on the screen only while the layer's number changes gets a box of
+# its own (see `steady_layer` in build.rs): taking it away made the renderer
+# draw the lower half of the home screen again, 180 to 200 ms on the RP2350.
+steady-layer = []
+# Measurement: the ribbon keeps what the parts of its last `update` cost
+# (`Ribbon::set_clock`, `Ribbon::profile`). For the firmware's `bench` builds.
+profile = []
+
+[[example]]
+name = "measure_ribbon"
+required-features = ["own-ribbon"]
+
+[[example]]
+name = "strip_check"
+required-features = ["own-ribbon"]
+
+[[example]]
+name = "backdrop_check"
+required-features = ["own-ribbon"]
+
+[[example]]
+name = "sheet_check"
+required-features = ["own-ribbon"]
+
+[[example]]
+name = "reach_check"
+required-features = ["own-ribbon"]
+
+[[example]]
+name = "layer_probe"
+required-features = ["own-ribbon"]
+
+[dev-dependencies]
+# The emulator shows the key LEDs' colours next to the screen.
+agar-mini-led = { path = "../agar-mini-led" }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+debug = true

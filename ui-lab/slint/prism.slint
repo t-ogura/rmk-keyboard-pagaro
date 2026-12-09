@@ -1,0 +1,90 @@
+// Three beveled annuli, projected directly from 3-D. Front and back are drawn in separate passes.
+component Facet inherits Rectangle {
+    in property <int> ring;
+    in property <int> index;
+    in property <float> orbit;
+    in property <float> yaw;
+    in property <float> pitch;
+    in property <bool> front-pass;
+    width:480px; height:350px;
+    property <angle> az: (root.yaw + root.ring*65 + 23 + 8*sin(root.orbit*1deg))*1deg;
+    property <angle> tilt: (root.pitch*0.65 + [57,-53,68][root.ring] + 7*cos((root.orbit+root.ring*60)*1deg))*1deg;
+    property <angle> roll: ([-26,32,-8][root.ring]+root.yaw*0.42 + 9*sin((root.orbit+root.ring*75)*1deg))*1deg;
+    property <float> radius: [177,158,130][root.ring];
+    property <angle> start: root.index*7.5deg;
+    property <angle> end: (root.index+1)*7.5deg;
+    pure function local-x(a:angle,r:float)->float { return r*cos(a+self.az); }
+    pure function local-y(a:angle,r:float,h:float)->float { return r*sin(a+self.az)*cos(self.tilt) - h*sin(self.tilt); }
+    pure function depth-at(a:angle,r:float,h:float)->float { return r*sin(a+self.az)*sin(self.tilt)+h*cos(self.tilt); }
+    pure function px(a:angle,r:float,h:float)->float {return 240+(self.local-x(a,r)*cos(self.roll) - self.local-y(a,r,h)*sin(self.roll))/(1 - self.depth-at(a,r,h)/950);}
+    pure function py(a:angle,r:float,h:float)->float {return 166+(self.local-x(a,r)*sin(self.roll)+self.local-y(a,r,h)*cos(self.roll))/(1 - self.depth-at(a,r,h)/950);}
+    property <float> depth: depth-at(start+3.75deg,radius,0)/radius;
+    property <float> shine: 0.5+0.5*cos((root.index*7.5 - root.orbit*0.7+root.ring*83)*1deg);
+    property <float> band: [27,18,8][root.ring];
+    property <color> jewel: [#8051d1,#299eba,#d76eaa][root.ring];
+    visible: root.front-pass == (root.depth>=0);
+    Path { x:0;y:0;width:480px;height:350px;viewbox-width:480;viewbox-height:350;fill:root.jewel.mix(#fff,0.09+root.shine*0.47);opacity:0.30 + 0.31*root.shine + 0.11*root.depth;
+        MoveTo { x:root.px(root.start,root.radius,5);y:root.py(root.start,root.radius,5); }
+        LineTo { x:root.px(root.end,root.radius,5);y:root.py(root.end,root.radius,5); }
+        LineTo { x:root.px(root.end,root.radius - root.band,5);y:root.py(root.end,root.radius - root.band,5); }
+        LineTo { x:root.px(root.start,root.radius - root.band,5);y:root.py(root.start,root.radius - root.band,5); }
+        Close {}
+    }
+    Path { x:0;y:0;width:480px;height:350px;viewbox-width:480;viewbox-height:350;fill:root.jewel;opacity:0.40 + 0.35*root.shine;
+        MoveTo { x:root.px(root.start,root.radius,5);y:root.py(root.start,root.radius,5); }
+        LineTo { x:root.px(root.end,root.radius,5);y:root.py(root.end,root.radius,5); }
+        LineTo { x:root.px(root.end,root.radius,-3);y:root.py(root.end,root.radius,-3); }
+        LineTo { x:root.px(root.start,root.radius,-3);y:root.py(root.start,root.radius,-3); }
+        Close {}
+    }
+    Path { x:0;y:0;width:480px;height:350px;viewbox-width:480;viewbox-height:350;fill:#ffffff;opacity:0.48 + 0.25*root.shine;
+        MoveTo { x:root.px(root.start,root.radius - root.band,5);y:root.py(root.start,root.radius - root.band,5); }
+        LineTo { x:root.px(root.end,root.radius - root.band,5);y:root.py(root.end,root.radius - root.band,5); }
+        LineTo { x:root.px(root.end,root.radius - root.band,-2);y:root.py(root.end,root.radius - root.band,-2); }
+        LineTo { x:root.px(root.start,root.radius - root.band,-2);y:root.py(root.start,root.radius - root.band,-2); }
+        Close {}
+    }
+    Path { x:0;y:0;width:480px;height:350px;viewbox-width:480;viewbox-height:350;fill:#ffffff;opacity:0.60 + 0.38*root.shine;
+        MoveTo { x:root.px(root.start,root.radius,5);y:root.py(root.start,root.radius,5); }
+        LineTo { x:root.px(root.end,root.radius,5);y:root.py(root.end,root.radius,5); }
+        LineTo { x:root.px(root.end,root.radius - 1.35,5);y:root.py(root.end,root.radius - 1.35,5); }
+        LineTo { x:root.px(root.start,root.radius - 1.35,5);y:root.py(root.start,root.radius - 1.35,5); }
+        Close {}
+    }
+    Path { x:0;y:0;width:480px;height:350px;viewbox-width:480;viewbox-height:350;fill:#efe7ff;opacity:0.42;
+        MoveTo { x:root.px(root.start,root.radius - root.band*0.30,5);y:root.py(root.start,root.radius - root.band*0.30,5); }
+        LineTo { x:root.px(root.end,root.radius - root.band*0.30,5);y:root.py(root.end,root.radius - root.band*0.30,5); }
+        LineTo { x:root.px(root.end,root.radius - root.band*0.38,5);y:root.py(root.end,root.radius - root.band*0.38,5); }
+        LineTo { x:root.px(root.start,root.radius - root.band*0.38,5);y:root.py(root.start,root.radius - root.band*0.38,5); }
+        Close {}
+    }
+    Path { x:0;y:0;width:480px;height:350px;viewbox-width:480;viewbox-height:350;fill:root.jewel;opacity:0.8;
+        MoveTo { x:root.px(root.start,root.radius,-3);y:root.py(root.start,root.radius,-3); }
+        LineTo { x:root.px(root.end,root.radius,-3);y:root.py(root.end,root.radius,-3); }
+        LineTo { x:root.px(root.end,root.radius - 0.95,-3);y:root.py(root.end,root.radius - 0.95,-3); }
+        LineTo { x:root.px(root.start,root.radius - 0.95,-3);y:root.py(root.start,root.radius - 0.95,-3); }
+        Close {}
+    }
+    // A small lens follows each orbit; its rim and pin highlight stay distinct.
+    if root.index==0: Rectangle {
+        property <angle> t: root.orbit*1deg;
+        x: root.px(t,root.radius - root.band/2,7)*1px - self.width/2;
+        y: root.py(t,root.radius - root.band/2,7)*1px - self.height/2;
+        width: [13px,9px,6px][root.ring]; height:self.width;border-radius:self.width/2;
+        background:@linear-gradient(135deg,#fff 0%,root.jewel.mix(#fff,0.64) 38%,root.jewel 78%,#fff 100%);
+        border-width:1px;border-color:#ffffffd0;
+    }    if mod(root.index,4)==0: Rectangle {
+        x:root.px(root.start,root.radius - root.band*0.5,6)*1px - self.width/2;
+        y:root.py(root.start,root.radius - root.band*0.5,6)*1px - self.height/2;
+        width:root.index==0 ? 6px : 2.2px;height:self.width;border-radius:self.width/2;
+        background:root.index==0 ? #fff : root.jewel;border-width:root.index==0 ? 1px : 0px;border-color:root.jewel;
+    }
+}
+export component Prism inherits Rectangle {
+    in property <float> yaw; in property <float> pitch; in property <float> orbit;
+    for pass in 2: Rectangle {x:0;y:0;width:480px;height:350px;
+        for i in 144: Facet {x:0;y:0;ring:floor(i/48);index:mod(i,48);front-pass:pass==1;yaw:root.yaw;pitch:root.pitch;orbit:root.orbit;}
+    }
+}
+
+

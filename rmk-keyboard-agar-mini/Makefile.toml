@@ -1,0 +1,19 @@
+# `cargo make uf2` -> rmk-keyboard-agar-mini.uf2 (drag onto the RP2350 drive
+# that appears while BOOTSEL is held during reset).
+
+[tasks.objcopy]
+command = "cargo"
+args = ["objcopy", "--release", "--", "-O", "ihex", "rmk-keyboard-agar-mini.hex"]
+
+[tasks.uf2]
+command = "cargo"
+args = [
+    "hex-to-uf2",
+    "--input-path",
+    "rmk-keyboard-agar-mini.hex",
+    "--output-path",
+    "rmk-keyboard-agar-mini.uf2",
+    "--family",
+    "rp2350-arm-s",
+]
+dependencies = ["objcopy"]

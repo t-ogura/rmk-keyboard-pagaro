@@ -1,0 +1,21 @@
+[package]
+name = "agar-mini-ui"
+version = "0.1.0"
+description = "Screen UI of the Agar Mini keyboard (Slint, software renderer, 480 x 480). No hardware access: the firmware feeds it state and touch, and receives pixel lines."
+edition = "2024"
+# Slint on a microcontroller is GPLv3 or commercial (its royalty-free licence
+# excludes embedded use), so anything distributed with this crate linked in
+# is GPLv3 as a whole.
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = [
+    "compat-1-2",
+    "unsafe-single-threaded",
+    "libm",
+    "renderer-software",
+] }
+
+[build-dependencies]
+slint-build = "1.19"

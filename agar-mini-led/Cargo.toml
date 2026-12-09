@@ -1,0 +1,10 @@
+[package]
+name = "agar-mini-led"
+version = "0.1.0"
+description = "What colour each key LED of the Agar Mini keyboard has, for the effects that the screen offers. No hardware in here: used by the firmware and by the screen emulator, and tested on the PC."
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+libm = "0.2"

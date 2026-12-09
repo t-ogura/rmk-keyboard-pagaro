@@ -1,0 +1,43 @@
+# Build-time constants for the RMK crates, read through KEYBOARD_TOML_PATH
+# (.cargo/config.toml). This is NOT a keyboard definition: RMK's keyboard.toml
+# flow does not support the RP2350, so pins, keymap and behaviour are written
+# in Rust (src/). Only sizes that RMK fixes at build time belong here.
+
+# Slots for auto mouse layer entries (main.rs, `configure_behavior`, pushes
+# one). Because this file is loaded and has no `[[behavior.auto_mouse_layer]]`
+# of its own, RMK would otherwise make room for none, and the entry was
+# dropped without a word until 2026-12-07 (main.rs now refuses to build).
+[rmk]
+max_auto_mouse_layers = 1
+
+# Key actions, as they resolve (tap or hold decided). One subscriber: the
+# auto mouse layer, which leaves its layer on a key that is no mouse key
+# (main.rs, `with_deactivate_on_key`). RMK reserves none by default and
+# panics at start-up without it; main.rs refuses to build instead.
+[event.action]
+subs = 1
+
+# Subscribers to layer changes. Base count; RMK adds the slots its own
+# feature-gated tasks need on top. Overrunning a reservation panics at
+# startup, so every consumer is counted:
+#   1 auto mouse layer runner (rmk::AutoMouseLayerRunner)
+#   2 trackball mode controller (src/pointing_mode.rs)
+#   3 screen state (src/screen_state.rs, `display-ui` only)
+[event.layer_change]
+subs = 3
+# Two layer changes land back to back when the scroll layer is pressed (the
+# key activates it, the auto mouse layer steps aside). With a size of 1 a
+# subscriber that has not run yet sees only the last of the burst.
+channel_size = 4
+
+# Other events src/screen_state.rs subscribes to. `subs` here REPLACES RMK's
+# base count (rmk-config/src/default_config/event_default.toml); RMK then adds
+# one per event for its own DisplayProcessor when `rmk/display` is on
+# (subscriber_default.toml), which this firmware does not run.
+#
+#   modifier: base 2, nobody else subscribes here   -> left alone
+#   keyboard: base 3, Keyboard + WpmProcessor + screen state = 3 -> left alone
+#   pointing: base 2, PointingProcessor + AutoMouseLayerRunner = 2, and the
+#             screen state is a third:
+[event.pointing]
+subs = 3

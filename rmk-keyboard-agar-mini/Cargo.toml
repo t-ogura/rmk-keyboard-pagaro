@@ -1,0 +1,209 @@
+[package]
+name = "rmk-keyboard-agar-mini"
+version = "0.1.0"
+description = "RMK firmware for Pagaro, an Agar Mini compatible keyboard: wired MCU board (Pimoroni PGA2350 = RP2350B)"
+edition = "2024"
+# The screen is drawn with Slint, which on a microcontroller is GPLv3 (or a
+# paid licence): the firmware as handed out is GPL-3.0-only. See ../LICENSE
+# and ../THIRD_PARTY.md.
+license = "GPL-3.0-only"
+publish = false
+
+[features]
+default = ["swd-log"]
+# Where the log goes. Exactly one of the two:
+#   swd-log (default): defmt over RTT. Needs a debug probe on J5.
+#   usb-log: text over a serial port (CDC-ACM) on the keyboard's own USB cable.
+#            Build with `--no-default-features --features usb-log[,...]`
+#            (tools/uf2.sh does that). See src/usb_log.rs for what it cannot
+#            show. RMK erases its stored settings (keymap edits made in Vial)
+#            when a firmware of the other kind is written: the feature list
+#            is part of its storage check.
+swd-log = [
+    "rmk/defmt",
+    "embassy-time/defmt",
+    "embassy-rp/defmt",
+    "embassy-executor/defmt",
+    "embassy-sync/defmt",
+    "dep:defmt",
+    "dep:defmt-rtt",
+    "dep:panic-probe",
+]
+usb-log = ["rmk/usb_log", "dep:log"]
+# With `usb-log`, for a keyboard in daily use: only warnings and errors are
+# compiled in. Without it RMK writes every key report to the log port as text
+# ("Sending keyboard report, modifiers: .., keycodes: ..", info level), so
+# whoever reads that port on the PC sees what is typed (handoff
+# docs/blockers_and_validation.md N-103, N-107). What stays: the stop report
+# of the previous run and of the other core (errors), and warnings. Release
+# builds only (tools/uf2.sh builds no other); src/usb_log.rs checks the level
+# at build time. RMK's own feature list is not touched, so its stored
+# settings are kept when changing between a build with and one without.
+# Not with `bench`: its figures are info lines.
+quiet-log = ["log?/release_max_level_warn"]
+# Test of the stop report and the status LED D2 (src/usb_log.rs): one
+# deliberate panic 20 s after a clean start. The board restarts by itself and
+# then runs normally with D2 flashing (two short flashes every 2 s) and
+# "stop flag set" / "the previous run stopped" in the log. Not for daily use.
+stop-test = ["usb-log"]
+# Bring-up test of the AMOLED panel and its touch controller on core 1:
+# switches the panel supply on, sends the init sequence, fills the screen.
+# OFF by default -- the panel's power sequence is not confirmed by its seller.
+display-test = ["_display"]
+# Diagnosis of the panel connector (2026-12-06): reads every signal pin of J3
+# with the pads' weak pulls and logs it, over and over. Drives none of them;
+# the panel supply is switched on once for 0.3 s. See src/display/probe.rs.
+panel-probe = ["_display"]
+# The Slint status screen (../agar-mini-ui) on core 1, with touch. Powers the
+# panel like `display-test`; if both are given, this one runs.
+# LICENCE: Slint on a microcontroller is GPLv3, so a firmware built with this
+# feature is GPLv3 as a whole when distributed.
+# `rmk/display` is enabled for the event subscriber slots it reserves (layer,
+# lock LEDs, WPM); RMK's own DisplayProcessor is not used.
+display-ui = ["_display", "_ui", "dep:agar-mini-ui"]
+# TRIAL: the screen being designed in ../ui-lab (through ../agar-mini-ui-lab)
+# instead of the status screen. Not together with `display-ui`. It needs the
+# PSRAM: the frame buffer (450 KiB) and Slint's heap do not fit in the
+# internal RAM. Same licence consequence as `display-ui`.
+display-ui-lab = ["_display", "_ui", "dep:agar-mini-ui-lab"]
+# The ui-lab screen with its ribbon drawn by the firmware instead of by
+# Slint paths (agar-mini-ui-lab/src/ribbon.rs), and with the LED strip of its
+# home screen drawn in a window of its own (`Ui::update_strip` there): the
+# two things that move all the time, kept out of the screen's own redraw.
+# Also with the screen's ground baked into a picture (`Ui::update_backdrop`),
+# so that a layer change or a sheet does not blend the soft lights again.
+display-ui-lab-ribbon = [
+    "display-ui-lab",
+    "agar-mini-ui-lab/own-ribbon",
+    "agar-mini-ui-lab/own-strip",
+    "agar-mini-ui-lab/own-backdrop",
+    "agar-mini-ui-lab/quick-sheet",
+    "agar-mini-ui-lab/wide-touch",
+    "agar-mini-ui-lab/steady-layer",
+    "sheet-slide",
+]
+# Sheets slide in and out (2026-12-07, the user: "0.5秒で7，8コマくらいで
+# アニメーションを入れてみてもらえませんか"): eight pictures in half a second,
+# once the screen has drawn what is to come (`display/ui_lab.rs`). Take the
+# line above out to have sheets appear and go at once again.
+sheet-slide = []
+# The keyboard is in the translucent pink case: the ui-lab screen is pale pink
+# instead of dark (agar-mini-ui-lab, `Ui::set_theme`). Without it: the black case.
+case-pink = []
+# Internal: the panel / touch drivers and their interrupts.
+_display = []
+# Internal: a Slint screen runs on core 1 (either of the two above).
+_ui = ["rmk/display", "dep:embedded-alloc"]
+# Initialise the PGA2350's PSRAM at boot and log its size.
+psram-probe = []
+# Measurement builds (2026-12-06): log how fast each core really runs, and
+# go back to the boot loader by itself after `bench::RUN_SECONDS`, so that a
+# series of builds can be written and read one after another with nobody at
+# the board. Not for a keyboard in use: it stops being one after that time.
+bench = ["agar-mini-ui-lab?/profile"]
+# The panel's bus clock (src/display/co5300.rs). Default 18.75 MHz.
+# Neither has been tried on the board; a wrong picture is the likely sign
+# of a clock that is too fast, and only eyes can see it.
+panel-37mhz = []
+panel-75mhz = []
+
+[dependencies]
+# t-ogura/rmk fork carried onto upstream main (rmk-rs/rmk e4e68e2, 2026-11-20),
+# branch `port/fork-on-main-2026-11`. It adds the PAW3222 driver (single-wire
+# SDIO, bit-banged) that this keyboard's trackball needs. RP2350 has no
+# `keyboard.toml` support in RMK (rmk-config rejects the chip), so this crate
+# uses the Rust API throughout.
+#
+# To build against a local copy of RMK instead (to work on RMK itself), set
+# RMK_PATH to its `rmk` folder; tools/uf2.sh then passes cargo a `[patch]`
+# for this source. Changing the RMK commit or the feature list erases the
+# settings stored on the keyboard (keymap edits made in Vial): both are part
+# of RMK's storage check.
+#
+# Before 2026-11-21 this was rev 9b59208e6f411beaf6c425c1b4116628897f5508
+# (upstream main of 2026-09-11 + the fork) with embassy-rp 0.10.0 from crates.io.
+#
+# No `rp2040` feature: it is written for the RP2040 (boot ROM call, watchdog,
+# PIO serial). The pieces needed from it are re-done in this crate
+# (src/trackball.rs).
+rmk = { git = "https://github.com/t-ogura/rmk", rev = "b10e22753cdc81cd6726ca1eab832a91ab499272", default-features = false, features = [
+    "storage",
+    "vial",
+] }
+
+embassy-time = "0.5"
+embassy-rp = { version = "0.10", features = [
+    # PGA2350 = RP2350B: 48 GPIO. This is what makes PIN_30..PIN_47 exist.
+    "rp235xb",
+    "binary-info",
+    "time-driver",
+    "critical-section-impl",
+] }
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
+embassy-futures = "0.1"
+embassy-sync = "0.8"
+embedded-hal = "1"
+cortex-m = "0.7.7"
+cortex-m-rt = "0.7.5"
+portable-atomic = { version = "1", features = ["critical-section"] }
+defmt = { version = "1", optional = true }
+defmt-rtt = { version = "1", optional = true }
+panic-probe = { version = "1", features = ["print-defmt"], optional = true }
+# Same level as DEFMT_LOG in .cargo/config.toml. The level is fixed at build
+# time: RMK's USB logger lets everything through that is compiled in.
+log = { version = "0.4", optional = true, features = ["max_level_info"] }
+smart-leds = "0.4"
+static_cell = "2"
+# The key LEDs' colours for each effect: plain arithmetic, tested on the PC.
+agar-mini-led = { path = "../agar-mini-led" }
+agar-mini-ui = { path = "../agar-mini-ui", optional = true }
+agar-mini-ui-lab = { path = "../agar-mini-ui-lab", optional = true }
+embedded-alloc = { version = "0.7", optional = true }
+
+[build-dependencies]
+xz2 = "0.1.7"
+json = "0.12"
+const-gen = "1.6"
+
+[[bin]]
+name = "rmk-keyboard-agar-mini"
+path = "src/main.rs"
+test = false
+bench = false
+
+[profile.dev]
+codegen-units = 1
+debug = true
+opt-level = 1
+overflow-checks = true
+lto = false
+panic = 'unwind'
+
+[profile.release]
+codegen-units = 1
+debug = true            # no overhead for bare-metal
+# Speed before size (the user's decision, 2026-12-07): with "z" the screen runs at
+# about half the speed (blockers_and_validation.md N-86). The ui-lab firmware is
+# about 6 MB with 3 and 4.7 MB with "z"; the flash holds 16 MB.
+opt-level = 3
+overflow-checks = false
+lto = "fat"
+
+# RMK main builds against an unreleased embassy; the same pin has to be
+# repeated here because `[patch]` only applies from the top-level crate.
+# Keep the rev equal to the one in rmk/Cargo.toml.
+[patch.crates-io]
+embassy-boot                 = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-boot-rp              = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-embedded-hal         = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-futures              = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-hal-internal         = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-rp                   = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-sync                 = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-time                 = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-time-driver          = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-time-queue-utils     = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-usb                  = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-usb-logger           = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-usb-driver           = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }
+embassy-executor-timer-queue = { git = "https://github.com/embassy-rs/embassy", rev = "12b84e3dd8d6b31f045649b84250292c34e024d4" }

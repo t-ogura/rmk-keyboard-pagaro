@@ -1,0 +1,12 @@
+# Build output
+target/
+/rmk-keyboard-agar-mini/out/
+/firmware/
+*.uf2
+*.hex
+
+# The Slint viewer for Windows (a downloaded program, not source).
+/ui-lab/slint/viewer/*.exe
+
+# Windows writes these next to files copied in through \\wsl.localhost.
+*:Zone.Identifier
