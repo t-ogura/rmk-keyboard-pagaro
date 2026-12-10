@@ -29,7 +29,7 @@ Releases の UF2 ファイルのソースは、同じタグのこのリポジト
 | DejaVu Sans Bold（`ui-lab/slint/assets/DejaVuSans-Bold.ttf`） | Bitstream Vera Fonts のライセンス（DejaVu の変更分はパブリックドメイン） | 全文は `ui-lab/slint/assets/DejaVu-LICENSE.txt` |
 | `ui-lab/slint/assets/` の `ribbon-*`、`glint-*`、`flow-mask-*`、`orbit-loop-*` の PNG | GPL-3.0-only（このリポジトリのもの） | `ui-lab/slint/` の `bake_ribbon.py`、`bake_flow.py`、`bake_full_loop.py` が生成したもの |
 | `ui-lab/slint/assets/` の SVG アイコン（`ball`、`volume`、`spark`、`brand`） | GPL-3.0-only（このリポジトリのもの） | 数本の線だけの手書き SVG |
-| `ui-lab/slint/assets/neon-halo.png`（ホーム画面の背景のぼんやりした光） | TODO: 作者と出どころを確認中 | 公開前に記入する |
+| `ui-lab/slint/assets/neon-halo.png`（ホーム画面の背景のぼんやりした光） | GPL-3.0-only（このリポジトリのもの） | このリポジトリの作者が自分で作った（生成した）画像 |
 
 `ui-lab/slint/viewer/licenses/` は、Slint の画面プレビュー用プログラム（Windows 用、
 このリポジトリには含めていません）に付いてくるライセンス文書です。
