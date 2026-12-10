@@ -4727,6 +4727,7 @@ dependencies = [
 [[package]]
 name = "rmk"
 version = "0.9.0"
+source = "git+https://github.com/t-ogura/rmk?rev=b10e22753cdc81cd6726ca1eab832a91ab499272#b10e22753cdc81cd6726ca1eab832a91ab499272"
 dependencies = [
  "bt-hci",
  "byteorder",
@@ -4763,6 +4764,7 @@ dependencies = [
 [[package]]
 name = "rmk-config"
 version = "0.8.0"
+source = "git+https://github.com/t-ogura/rmk?rev=b10e22753cdc81cd6726ca1eab832a91ab499272#b10e22753cdc81cd6726ca1eab832a91ab499272"
 dependencies = [
  "config",
  "miniz_oxide 0.9.1",
@@ -4808,6 +4810,7 @@ dependencies = [
 [[package]]
 name = "rmk-macro"
 version = "0.8.0"
+source = "git+https://github.com/t-ogura/rmk?rev=b10e22753cdc81cd6726ca1eab832a91ab499272#b10e22753cdc81cd6726ca1eab832a91ab499272"
 dependencies = [
  "cargo_toml",
  "darling 0.24.1",
@@ -4823,6 +4826,7 @@ dependencies = [
 [[package]]
 name = "rmk-types"
 version = "0.4.0"
+source = "git+https://github.com/t-ogura/rmk?rev=b10e22753cdc81cd6726ca1eab832a91ab499272#b10e22753cdc81cd6726ca1eab832a91ab499272"
 dependencies = [
  "bitfield-struct",
  "defmt 1.2.0",
