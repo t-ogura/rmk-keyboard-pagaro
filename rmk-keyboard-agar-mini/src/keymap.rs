@@ -27,7 +27,7 @@
 
 use rmk::types::action::{EncoderAction, KeyAction};
 use rmk::types::modifier::ModifierCombination as M;
-use rmk::{a, encoder, k, layer, ltp, mo, mtp, shifted, wm};
+use rmk::{a, encoder, k, layer, lt, mo, mt, shifted, wm};
 
 pub(crate) const COL: usize = 10;
 pub(crate) const ROW: usize = 4;
@@ -39,24 +39,23 @@ pub(crate) const NUM_ENCODER: usize = 2;
 pub(crate) const LAYER_SCROLL: u8 = 3;
 pub(crate) const LAYER_MOUSE: u8 = 4;
 
-/// Indices into `BehaviorConfig::morse.profiles` (filled in main.rs).
-pub(crate) const HRM: u8 = 0;
-pub(crate) const THUMB: u8 = 1;
-
 const T: KeyAction = a!(Transparent);
 const N: KeyAction = a!(No);
 
 // Keys the combos refer to: a combo matches on the key action, so the keymap
 // and the combo table must use the very same value.
+//
+// Every tap-hold key (`mt!`, `lt!`) uses the default profile, which Vial's
+// QMK Settings change (main.rs `configure_behavior`).
 pub(crate) const KEY_S: KeyAction = k!(S);
-pub(crate) const KEY_D: KeyAction = ltp!(3, D, HRM);
+pub(crate) const KEY_D: KeyAction = lt!(3, D);
 pub(crate) const KEY_F: KeyAction = k!(F);
-pub(crate) const KEY_Z: KeyAction = mtp!(Z, M::LSHIFT, HRM);
-pub(crate) const KEY_X: KeyAction = mtp!(X, M::LGUI, HRM);
-pub(crate) const KEY_C: KeyAction = mtp!(C, M::LALT, HRM);
-pub(crate) const KEY_COMMA: KeyAction = mtp!(Comma, M::RALT, HRM);
-pub(crate) const KEY_DOT: KeyAction = mtp!(Dot, M::RGUI, HRM);
-pub(crate) const KEY_SLASH: KeyAction = mtp!(Slash, M::RSHIFT, HRM);
+pub(crate) const KEY_Z: KeyAction = mt!(Z, M::LSHIFT);
+pub(crate) const KEY_X: KeyAction = mt!(X, M::LGUI);
+pub(crate) const KEY_C: KeyAction = mt!(C, M::LALT);
+pub(crate) const KEY_COMMA: KeyAction = mt!(Comma, M::RALT);
+pub(crate) const KEY_DOT: KeyAction = mt!(Dot, M::RGUI);
+pub(crate) const KEY_SLASH: KeyAction = mt!(Slash, M::RSHIFT);
 
 // JIS symbols as the US keycodes that produce them (Aerogu34 `[aliases]`).
 const JP_COLON: KeyAction = k!(Quote);
@@ -79,9 +78,9 @@ pub const fn get_default_keymap() -> [[[KeyAction; COL]; ROW]; NUM_LAYER] {
         // 0 base
         layer!([
             [k!(Q), k!(W), k!(E), k!(R), k!(T), k!(Y), k!(U), k!(I), k!(O), k!(P)],
-            [mtp!(A, M::LCTRL, HRM), KEY_S, KEY_D, KEY_F, k!(G), k!(H), k!(J), ltp!(3, K, HRM), k!(L), mtp!(Minus, M::RCTRL, HRM)],
+            [mt!(A, M::LCTRL), KEY_S, KEY_D, KEY_F, k!(G), k!(H), k!(J), lt!(3, K), k!(L), mt!(Minus, M::RCTRL)],
             [KEY_Z, KEY_X, KEY_C, k!(V), k!(B), k!(N), k!(M), KEY_COMMA, KEY_DOT, KEY_SLASH],
-            [k!(LShift), k!(AudioMute), ltp!(1, Space, THUMB), ltp!(3, Grave, THUMB), k!(MouseBtn3), k!(Backspace), ltp!(2, Enter, THUMB), N, N, mo!(5)]
+            [k!(LShift), k!(AudioMute), lt!(1, Space), lt!(3, Grave), k!(MouseBtn3), k!(Backspace), lt!(2, Enter), N, N, mo!(5)]
         ]),
         // 1 function
         layer!([

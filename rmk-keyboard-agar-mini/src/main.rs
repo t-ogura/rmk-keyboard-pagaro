@@ -438,7 +438,8 @@ async fn main(spawner: Spawner) {
 
 /// Tap-hold timing, combos and the auto mouse layer: the Aerogu34 settings
 /// (`[behavior.*]` in its keyboard.toml), written out by hand because this
-/// chip has no keyboard.toml support.
+/// chip has no keyboard.toml support. The thumbs differ: they share the
+/// home row's timing, so that Vial's settings reach every tap-hold key.
 fn configure_behavior(behavior: &mut BehaviorConfig) {
     use embassy_time::Duration;
     use keymap::{KEY_C, KEY_COMMA, KEY_D, KEY_DOT, KEY_F, KEY_S, KEY_SLASH, KEY_X, KEY_Z};
@@ -450,18 +451,16 @@ fn configure_behavior(behavior: &mut BehaviorConfig) {
     use rmk::types::morse::{MorseMode, MorseProfile};
     use rmk::{k, wm};
 
-    // Keys without a profile (added later from Vial): permissive hold, 300 ms.
+    // Every tap-hold key of the default keymap uses the default profile, the
+    // one Vial's QMK Settings change (tapping term, permissive hold, hold on
+    // other key press, quick tap term): permissive hold (ZMK "balanced"),
+    // 300 ms. To give a key a judgement of its own, push a profile here and
+    // write the key with `mtp!` / `ltp!` and its index; Vial keeps that
+    // profile when the key is rebound there.
     let permissive = MorseProfile::new(None, Some(MorseMode::PermissiveHold), Some(300), Some(300));
     behavior.morse.enable_flow_tap = false;
     behavior.morse.default_profile = permissive;
-    // Order = keymap::HRM (0), keymap::THUMB (1).
-    // Home row: ZMK "balanced". Thumbs: hold as soon as another key goes
-    // down; tap then press again within 300 ms repeats the tap.
-    let thumb = MorseProfile::new(None, Some(MorseMode::HoldOnOtherPress), Some(300), Some(300))
-        .with_quick_tap_timeout_ms(Some(300));
     behavior.morse.profiles.clear();
-    let _ = behavior.morse.profiles.push(permissive);
-    let _ = behavior.morse.profiles.push(thumb);
 
     behavior.combo.timeout = Duration::from_millis(50);
     let combos = [

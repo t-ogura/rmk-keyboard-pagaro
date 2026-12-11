@@ -116,9 +116,12 @@ panel-75mhz = []
 #
 # To build against a local copy of RMK instead (to work on RMK itself), set
 # RMK_PATH to its `rmk` folder; tools/uf2.sh then passes cargo a `[patch]`
-# for this source. Changing the RMK commit or the feature list erases the
-# settings stored on the keyboard (keymap edits made in Vial): both are part
-# of RMK's storage check.
+# for this source. Changing the feature list, or an RMK commit that changes
+# the storage code or the stored types (`RMK_STORAGE_SOURCE` in the fork's
+# rmk/build.rs), erases the settings stored on the keyboard (keymap edits
+# made in Vial, the screen's settings): both are part of RMK's storage
+# check. Other RMK commits keep them (since 88d90153, which also keeps a
+# tap-hold key's morse profile when Vial rewrites the key).
 #
 # Before 2026-11-21 this was rev 9b59208e6f411beaf6c425c1b4116628897f5508
 # (upstream main of 2026-09-11 + the fork) with embassy-rp 0.10.0 from crates.io.
@@ -126,7 +129,7 @@ panel-75mhz = []
 # No `rp2040` feature: it is written for the RP2040 (boot ROM call, watchdog,
 # PIO serial). The pieces needed from it are re-done in this crate
 # (src/trackball.rs).
-rmk = { git = "https://github.com/t-ogura/rmk", rev = "b10e22753cdc81cd6726ca1eab832a91ab499272", default-features = false, features = [
+rmk = { git = "https://github.com/t-ogura/rmk", rev = "88d90153276a54caed5921faaa8f72df144a840d", default-features = false, features = [
     "storage",
     "vial",
 ] }
