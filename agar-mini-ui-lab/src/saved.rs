@@ -15,9 +15,12 @@ pub const SLOT_MAX: usize = 16;
 pub const SLOTS: usize = 4;
 
 /// Slot 0. 2: the encoders' roles left the screen (2026-11-30). 3: scroll
-/// speed, sideways scrolling and the mouse layer came (2026-12-12).
-const VERSION: u8 = 3;
-/// Slot 0 before that: still read, so that an update keeps the rest.
+/// speed, sideways scrolling and the mouse layer came (2026-12-12). 4: the
+/// theme got a byte of its own, for more than two (2026-12-14).
+const VERSION: u8 = 4;
+/// Slot 0 before those: still read, so that an update keeps the rest.
+/// In both the theme is bit 2 of the flags.
+const VERSION_BEFORE_THEMES: u8 = 3;
 const VERSION_BEFORE_SCROLL: u8 = 2;
 /// Slot 1. 4: where the colour comes from came (2026-12-01).
 const VERSION_KEYS: u8 = 4;
@@ -85,7 +88,6 @@ fn zone_from(bytes: &[u8], zone: &mut Zone) {
 pub fn encode(s: &Settings) -> Stored {
     let flags = s.scroll_ball as u8
         | (s.invert_y as u8) << 1
-        | (s.theme.min(1)) << 2
         | (s.pan as u8) << 3
         | (s.auto_mouse as u8) << 4;
     let (dim, off) = (s.dim_after_s.to_le_bytes(), s.off_after_s.to_le_bytes());
@@ -100,6 +102,7 @@ pub fn encode(s: &Settings) -> Stored {
         off[1],
         s.scroll_speed,
         s.auto_mouse_wait,
+        s.theme,
     ];
     let keys = [
         VERSION_KEYS,
@@ -120,15 +123,26 @@ pub fn encode(s: &Settings) -> Stored {
 pub fn decode(stored: &Stored, base: Settings) -> Settings {
     let mut s = base;
     let general = match *stored.slot(0) {
-        [VERSION, cpi, flags, screen, dim0, dim1, off0, off1, speed, wait] => {
+        [VERSION, cpi, flags, screen, dim0, dim1, off0, off1, speed, wait, theme] => {
             s.pan = flags & 8 != 0;
             s.auto_mouse = flags & 16 != 0;
             s.scroll_speed = speed.clamp(1, 5);
             s.auto_mouse_wait = wait.min(4);
+            // Past the last theme: `Ui::apply` takes the last.
+            s.theme = theme;
             Some([cpi, flags, screen, dim0, dim1, off0, off1])
         }
         // Stored before those came: the rest still counts.
+        [VERSION_BEFORE_THEMES, cpi, flags, screen, dim0, dim1, off0, off1, speed, wait] => {
+            s.pan = flags & 8 != 0;
+            s.auto_mouse = flags & 16 != 0;
+            s.scroll_speed = speed.clamp(1, 5);
+            s.auto_mouse_wait = wait.min(4);
+            s.theme = (flags >> 2) & 1;
+            Some([cpi, flags, screen, dim0, dim1, off0, off1])
+        }
         [VERSION_BEFORE_SCROLL, cpi, flags, screen, dim0, dim1, off0, off1] => {
+            s.theme = (flags >> 2) & 1;
             Some([cpi, flags, screen, dim0, dim1, off0, off1])
         }
         _ => None,
@@ -137,7 +151,6 @@ pub fn decode(stored: &Stored, base: Settings) -> Settings {
         s.cpi = (cpi as u16 * 100).clamp(200, 3200);
         s.scroll_ball = flags & 1 != 0;
         s.invert_y = flags & 2 != 0;
-        s.theme = (flags >> 2) & 1;
         s.screen_brightness = screen.clamp(5, 100);
         s.dim_after_s = u16::from_le_bytes([dim0, dim1]);
         s.off_after_s = u16::from_le_bytes([off0, off1]);
@@ -277,6 +290,25 @@ mod tests {
     }
 
     #[test]
+    fn slot_0_of_version_3_still_counts() {
+        // What the board stored before the theme got a byte: Clear pink in bit 2.
+        let old = Stored::from_slots([Some(&[3, 12, 0b1_1101, 60, 30, 0, 44, 1, 5, 4]), None, None, None]);
+        let s = decode(&old, defaults());
+        assert_eq!((s.cpi, s.scroll_ball, s.invert_y, s.theme), (1200, true, false, 1));
+        assert_eq!((s.screen_brightness, s.dim_after_s, s.off_after_s), (60, 30, 300));
+        assert_eq!((s.scroll_speed, s.pan, s.auto_mouse, s.auto_mouse_wait), (5, true, true, 4));
+    }
+
+    #[test]
+    fn the_theme_has_a_byte_of_its_own() {
+        let mut s = defaults();
+        s.theme = 6;
+        let stored = encode(&s);
+        assert_eq!(stored.slot(0)[2] & 0b100, 0, "bit 2 is no longer the theme");
+        assert_eq!(decode(&stored, defaults()).theme, 6);
+    }
+
+    #[test]
     fn slot_0_of_version_2_still_counts() {
         // What the board stored before scrolling and the mouse layer came.
         let old = Stored::from_slots([Some(&[2, 16, 0b011, 60, 30, 0, 44, 1]), None, None, None]);
@@ -299,7 +331,7 @@ mod tests {
     #[test]
     fn values_out_of_range_are_pulled_in() {
         let wild = Stored::from_slots([
-            Some(&[VERSION, 255, 0xFF, 0, 0, 0, 0, 0, 9, 9]),
+            Some(&[VERSION, 255, 0xFF, 0, 0, 0, 0, 0, 9, 9, 1]),
             Some(&[VERSION_KEYS, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
             Some(&[VERSION_ZONE, 7, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
             None,
@@ -307,7 +339,7 @@ mod tests {
         let s = decode(&wild, defaults());
         assert_eq!((s.cpi, s.screen_brightness), (3200, 5));
         assert_eq!((s.scroll_speed, s.auto_mouse_wait, s.pan, s.auto_mouse), (5, 4, true, true));
-        let slow = Stored::from_slots([Some(&[VERSION, 0, 0, 255, 0, 0, 0, 0, 0, 0]), None, None, None]);
+        let slow = Stored::from_slots([Some(&[VERSION, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0]), None, None, None]);
         assert_eq!(decode(&slow, defaults()).scroll_speed, 1);
         assert_eq!((decode(&slow, defaults()).cpi, decode(&slow, defaults()).screen_brightness), (200, 100));
         assert_eq!((s.led_effect, s.palette, s.led_brightness, s.led_speed, s.led_flow, s.theme), (7, 5, 100, 100, 3, 1));

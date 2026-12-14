@@ -90,7 +90,8 @@ pub struct Settings {
     pub led_flow: u8,
     /// The rainbow's colours: 0 Arcade, 1 Tropical, 2 Ice, 3 Sakura, 4 Pastel, 5 Gaming.
     pub palette: u8,
-    /// The case: 0 black, 1 translucent pink.
+    /// The screen's colours: display.slint `themes` (0 Black, 1 Clear pink,
+    /// ...). A number past the last theme counts as the last ([`Ui::apply`]).
     pub theme: u8,
     /// The panel's own brightness, 5..=100 percent.
     pub screen_brightness: u8,
@@ -319,7 +320,8 @@ const BACKDROP_PICTURES: usize = 3;
 #[cfg(feature = "own-backdrop")]
 #[derive(Clone, Copy, PartialEq)]
 struct BackdropLook {
-    pink: bool,
+    /// display.slint `themes`: the ground's colours, and dark or pale.
+    theme: i32,
     lights: Option<(slint::Color, slint::Color, f32)>,
 }
 
@@ -601,12 +603,13 @@ impl Ui {
     #[cfg(feature = "own-backdrop")]
     pub fn update_backdrop(&mut self) -> bool {
         let main = &self.main;
-        let pink = main.get_pink();
+        let theme = main.get_theme();
+        let pale = main.get_pale();
         let rainbowish = main.get_rainbowish();
         let tint = main.get_live_tint();
         let look = BackdropLook {
-            pink,
-            lights: (!pink && main.get_effect() != 4).then(|| {
+            theme,
+            lights: (!pale && main.get_effect() != 4).then(|| {
                 (
                     if rainbowish { main.get_ribbon_left() } else { tint },
                     if rainbowish { main.get_ribbon_right() } else { tint },
@@ -627,11 +630,11 @@ impl Ui {
         // Nearly all of the ground is behind the sheet; what shows of it, above
         // and beside the sheet, keeps the old lights until the sheet has gone
         // and the look has stayed for `BACKDROP_AFTER_MS` (counted from then).
-        // Not so when the case changes (dark screen or pale): the things on
+        // Not so when the theme changes: the things on
         // the screen change their colours with it at once, and the old ground
         // under them would be the wrong one to read them on.
         #[cfg(feature = "quick-sheet")]
-        if backdrop.shown.is_some_and(|shown| shown.pink == look.pink) && main.get_sheet_covers() {
+        if backdrop.shown.is_some_and(|shown| shown.theme == look.theme) && main.get_sheet_covers() {
             backdrop.waiting = Some((look, now));
             return false;
         }
@@ -669,7 +672,10 @@ impl Ui {
         }
 
         let ground = &backdrop.component;
-        ground.set_pink(pink);
+        ground.set_pale(pale);
+        ground.set_ground_a(main.get_ground_a());
+        ground.set_ground_b(main.get_ground_b());
+        ground.set_ground_c(main.get_ground_c());
         ground.set_rainbowish(rainbowish);
         ground.set_primary_light(main.get_ribbon_left());
         ground.set_edge_light(main.get_ribbon_right());
@@ -931,10 +937,20 @@ impl Ui {
         }
     }
 
-    /// The case the keyboard sits in, which decides the screen's colours:
-    /// 0 black (dark screen), 1 translucent pink (pale screen).
+    /// The screen's colours: display.slint `themes` (0 Black, the dark screen
+    /// for the black case; 1 Clear pink, the pale one for the pink case).
+    /// Past the last theme: the last.
     pub fn set_theme(&mut self, theme: u8) {
-        self.main.set_theme(theme.min(1) as i32);
+        self.main.set_theme(self.theme_in_range(theme));
+    }
+
+    /// How many themes the screen has.
+    pub fn theme_count(&self) -> u8 {
+        self.main.get_theme_count().clamp(1, u8::MAX as i32) as u8
+    }
+
+    fn theme_in_range(&self, theme: u8) -> i32 {
+        theme.min(self.theme_count() - 1) as i32
     }
 
     /// The rainbow's colours: 0 Arcade, 1 Tropical, 2 Ice, 3 Sakura, 4 Pastel, 5 Gaming.
@@ -1134,7 +1150,7 @@ impl Ui {
         m.set_speed(settings.led_speed as f32);
         m.set_flow(settings.led_flow.min(3) as i32);
         m.set_palette(settings.palette as i32);
-        m.set_theme(settings.theme as i32);
+        m.set_theme(self.theme_in_range(settings.theme));
         m.set_screen_brightness(settings.screen_brightness as i32);
         m.set_dim_after(settings.dim_after_s as i32);
         m.set_sleep_after(settings.off_after_s as i32);

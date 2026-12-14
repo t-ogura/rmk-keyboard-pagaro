@@ -49,7 +49,7 @@ Pagaro は、Agar Mini と互換の 40 キーのキーボードです（有線�
 | トラックボールの速さ（CPI）、スクロール／ポインタの切り替え、上下の向き | 画面（Trackball の Ball） | |
 | スクロールの速さ（5 段階）、横スクロール | 画面（Trackball の Scroll） | |
 | オートマウスレイヤーの入／切、消えるまでの時間（0.5〜2 秒） | 画面（Trackball の Auto） | |
-| 画面のテーマ（Black ／ Clear pink） | 画面 | |
+| 画面のテーマ（Agar Mini のケースの 12 色に合わせたもの：Black、Gray、Purple、Camo green、Red、Brass、Silver、White、Clear、Clear pink、Clear purple、Clear green） | 画面（Display の Theme） | テーマを足すときは `ui-lab/slint/display.slint` の `themes` と `theme-names` の最後に 1 つずつ、`theme-order` に並べたい位置で番号を書きます |
 | レイヤーの数 | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs` の `NUM_LAYER` |
 | スクロール（3）、マウス（4）、LED 設定（5）に使うレイヤー | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs` |
 | オートマウスのレイヤー（4）、残す修飾キー | ビルド | `rmk-keyboard-agar-mini/src/main.rs` の `configure_behavior` |

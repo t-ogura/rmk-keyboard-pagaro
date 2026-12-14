@@ -78,7 +78,6 @@ fn expose(text: &str) -> String {
         ("float", "yaw"),
         ("float", "pitch"),
         ("float", "phase"),
-        ("bool", "pink"),
         // For `sheet-plain` and `sheet-pulled` of ui/lab.slint.
         ("int", "zone"),
         ("bool", "picking-effect"),
@@ -167,7 +166,7 @@ fn without_ring_glints(text: &str) -> String {
     out
 }
 
-/// The screen's ground: its background (dark, or the pink case's gradient) and
+/// The screen's ground: its background (dark, or a pale theme's gradient) and
 /// the two soft lights on it, the first things `Display` draws. They are
 /// copied, as they are written, into a component of their own (`Backdrop` in
 /// the generated backdrop.slint, used by `BackdropWindow` of ui/lab.slint);
@@ -181,11 +180,14 @@ fn without_ring_glints(text: &str) -> String {
 /// of the screen and blended, twice; redrawing anything in front of them
 /// means blending them again (two thirds of a layer change's drawing time).
 fn split_backdrop(text: &str, bake: bool) -> (String, String) {
-    const FIRST: &str = "if !root.pink: Rectangle {x:0;y:0;width:480px;height:480px;";
-    const LAST: &str = "opacity:root.pink || root.effect==4 ? 0 : root.brightness*";
+    const FIRST: &str = "if !root.pale: Rectangle {x:0;y:0;width:480px;height:480px;";
+    const LAST: &str = "opacity:root.pale || root.effect==4 ? 0 : root.brightness*";
     /// What the copied lines may refer to, with the types `Backdrop` declares.
-    const INPUTS: [(&str, &str); 7] = [
-        ("bool", "pink"),
+    const INPUTS: [(&str, &str); 10] = [
+        ("bool", "pale"),
+        ("color", "ground-a"),
+        ("color", "ground-b"),
+        ("color", "ground-c"),
         ("bool", "rainbowish"),
         ("color", "primary-light"),
         ("color", "edge-light"),

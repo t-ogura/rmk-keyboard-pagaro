@@ -27,7 +27,10 @@ export component BackdropWindow inherits Window {
     width: 480px;
     height: 480px;
     background: black;
-    in property <bool> pink;
+    in property <bool> pale;
+    in property <color> ground-a;
+    in property <color> ground-b;
+    in property <color> ground-c;
     in property <bool> rainbowish;
     in property <color> primary-light;
     in property <color> edge-light;
@@ -36,7 +39,8 @@ export component BackdropWindow inherits Window {
     in property <float> brightness;
     Backdrop {
         x: 0; y: 0;
-        pink: root.pink; rainbowish: root.rainbowish; primary-light: root.primary-light;
+        pale: root.pale; ground-a: root.ground-a; ground-b: root.ground-b; ground-c: root.ground-c;
+        rainbowish: root.rainbowish; primary-light: root.primary-light;
         edge-light: root.edge-light; live-tint: root.live-tint; effect: root.effect;
         brightness: root.brightness;
     }
@@ -115,8 +119,9 @@ export component LabWindow inherits Window {
     // 0 Arcade, 1 Tropical, 2 Ice, 3 Sakura, 4 Pastel, 5 Gaming; also chosen on the screen.
     in-out property <int> palette <=> d.palette;
     out property <bool> palette-loops: d.palette-loops;
-    // The case: 0 black, 1 translucent pink; also chosen on the screen.
+    // The screen's colours: display.slint `themes`; also chosen on the screen.
     in-out property <int> theme <=> d.theme;
+    out property <int> theme-count: d.theme-count;
     out property <bool> ribbon-multiplies: d.ribbon-multiplies;
 
     // What the sheets on the screen are set to. Read by the keyboard, and
@@ -192,9 +197,12 @@ export component LabWindow inherits Window {
     out property <color> sheet-strip-b: d.sheet-strip-b;
     out property <color> sheet-strip-c: d.sheet-strip-c;
     out property <float> sheet-strip-intensity: d.sheet-strip-intensity;
-    // For a ground drawn outside the screen: the pale screen of the pink case,
+    // For a ground drawn outside the screen: the theme's ground,
     // and the picture the screen shows instead of drawing its ground.
-    out property <bool> pink: d.pink;
+    out property <bool> pale: d.pale;
+    out property <color> ground-a: d.ground-a;
+    out property <color> ground-b: d.ground-b;
+    out property <color> ground-c: d.ground-c;
     in property <bool> use-backdrop;
 
     public function turn(delta: int) {

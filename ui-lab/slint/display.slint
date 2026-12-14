@@ -5,6 +5,20 @@ import { FlowRing } from "flow-ring.slint";
 import { RingGlints } from "ring-glints.slint";
 import "assets/DejaVuSans-Bold.ttf";
 import { Chip, Slide, Toggle } from "controls.slint";
+// One of the screen's themes (`Display`, `themes`). `pale`: a light ground
+// (ground-a, -b, -c as a gradient) instead of a dark one (ground-a, with
+// halos). `tag*`: the lock and modifier tags at the bottom, not held; the
+// text of a held one is `tag-held-ink`. `swatch`: the case's colour, roughly,
+// for the dot on the Theme tab.
+struct Theme {
+    swatch: color,
+    pale: bool,
+    ground-a: color, ground-b: color, ground-c: color,
+    ink: color, ink-soft: color, ink-faint: color,
+    surface: color, surface-pressed: color, surface-outline: color,
+    tag: color, tag-outline: color, tag-held-ink: color,
+}
+
 component Card inherits Rectangle {
     in property <string> label;
     in property <string> value;
@@ -81,25 +95,102 @@ export component Display inherits Rectangle {
     // anything else = the key itself lights up.
     in-out property <int> flow: 0;
     out property <bool> palette-loops: root.palette>=4;
-    // The case the keyboard sits in: 0 black, 1 translucent pink. The black
-    // case gets a dark screen with light on it; the pink one a pale, frosted
-    // screen with colour in it (the ribbon is then mixed in by multiplying,
-    // see `ribbon-multiplies`).
+    // The screen's colours; the sheets look the same in all of them. A pale
+    // theme has a light ground, a gradient of ground-a, -b and -c, without
+    // halos, and the ribbon is mixed in by multiplying (`ribbon-multiplies`);
+    // a dark one has a ground of ground-a with the two halos on it. The
+    // lights' colours (`lights-*`) follow `pale`. There is one for each
+    // colour of the Agar Mini case (KBDfans, 2026-12-14), named after it.
+    // A theme more: an entry at the end of `themes`, its name at the end of
+    // `theme-names` and its number where it is to show in `theme-order`
+    // (the Theme tab, three to a row). A theme keeps its number: stored
+    // settings hold it, and the firmware's `case-pink` asks for 1.
     in-out property <int> theme: 0;
-    private property <bool> pink: root.theme==1;
-    out property <bool> ribbon-multiplies: root.pink;
-    private property <color> ink: root.pink ? #5a2343 : #fff7ff;
-    private property <color> ink-soft: root.pink ? #a35e80 : #dacfe4;
-    private property <color> ink-faint: root.pink ? #b5859d : #8f84a0;
-    private property <color> surface: root.pink ? #ffffff80 : #201c31;
-    private property <color> surface-pressed: root.pink ? #ffffffc0 : #31243e;
-    private property <color> surface-outline: root.pink ? #ffffffd0 : transparent;
+    out property <[string]> theme-names: ["Black","Clear pink","Gray","Purple","Silver","Camo green","Red","White","Clear","Brass","Clear purple","Clear green"];
+    // The Theme tab's order: the dark metal cases, the pale ones, the coloured clear ones.
+    out property <[int]> theme-order: [0,2,3,5,6,9,4,7,8,1,10,11];
+    out property <int> theme-count: root.themes.length;
+    private property <[Theme]> themes: [
+        // 0 Black: for the black case.
+        {swatch:#1b1b1f, pale:false, ground-a:#090820, ground-b:#090820, ground-c:#090820,
+         ink:#fff7ff, ink-soft:#dacfe4, ink-faint:#8f84a0,
+         surface:#201c31, surface-pressed:#31243e, surface-outline:transparent,
+         tag:#15132b, tag-outline:#2c2844, tag-held-ink:#090820},
+        // 1 Clear pink: for the translucent pink case. Pale pink that deepens
+        // towards one corner.
+        {swatch:#f4b9cf, pale:true, ground-a:#fde9f0, ground-b:#f8d0de, ground-c:#f2b9cf,
+         ink:#5a2343, ink-soft:#a35e80, ink-faint:#b5859d,
+         surface:#ffffff80, surface-pressed:#ffffffc0, surface-outline:#ffffffd0,
+         tag:#ffffff60, tag-outline:#ffffffd0, tag-held-ink:#ffffff},
+        // 2 Gray: anodized grey; a charcoal screen.
+        {swatch:#7d8188, pale:false, ground-a:#141518, ground-b:#141518, ground-c:#141518,
+         ink:#f4f5f7, ink-soft:#d0d3d9, ink-faint:#8b8f98,
+         surface:#24262b, surface-pressed:#32353b, surface-outline:transparent,
+         tag:#1b1c20, tag-outline:#32343a, tag-held-ink:#141518},
+        // 3 Purple: anodized purple; a deep violet screen.
+        {swatch:#5e3f8f, pale:false, ground-a:#1a0b2e, ground-b:#1a0b2e, ground-c:#1a0b2e,
+         ink:#faf5ff, ink-soft:#dccdf0, ink-faint:#9886b3,
+         surface:#2b1844, surface-pressed:#382156, surface-outline:transparent,
+         tag:#221238, tag-outline:#3b2758, tag-held-ink:#1a0b2e},
+        // 4 Silver: anodized silver; a neutral metallic grey.
+        {swatch:#c8ccd2, pale:true, ground-a:#f3f4f6, ground-b:#e2e5e9, ground-c:#cfd3d9,
+         ink:#2b2f36, ink-soft:#626872, ink-faint:#8d939c,
+         surface:#ffffff80, surface-pressed:#ffffffc0, surface-outline:#ffffffd0,
+         tag:#ffffff60, tag-outline:#ffffffd0, tag-held-ink:#ffffff},
+        // 5 Camo green: anodized camo green; a dark olive screen.
+        {swatch:#5a6244, pale:false, ground-a:#11140b, ground-b:#11140b, ground-c:#11140b,
+         ink:#f5f7ee, ink-soft:#d4dac4, ink-faint:#8f977c,
+         surface:#22281a, surface-pressed:#2e3522, surface-outline:transparent,
+         tag:#191d12, tag-outline:#2f3624, tag-held-ink:#11140b},
+        // 6 Red: anodized red; a deep red screen.
+        {swatch:#b0242c, pale:false, ground-a:#1c0507, ground-b:#1c0507, ground-c:#1c0507,
+         ink:#fff4f4, ink-soft:#ecc9cb, ink-faint:#a8797d,
+         surface:#321216, surface-pressed:#431a1f, surface-outline:transparent,
+         tag:#260a0d, tag-outline:#432025, tag-held-ink:#1c0507},
+        // 7 White: E-white; nearly white, warm.
+        {swatch:#f5f5f2, pale:true, ground-a:#ffffff, ground-b:#f7f7f5, ground-c:#ecebe7,
+         ink:#2e2c2a, ink-soft:#6a6662, ink-faint:#9a958f,
+         surface:#0000000a, surface-pressed:#00000016, surface-outline:#00000014,
+         tag:#0000000a, tag-outline:#00000014, tag-held-ink:#ffffff},
+        // 8 Clear: PC, clear; pale and a little icy, like the glass of it.
+        {swatch:#e6eef0, pale:true, ground-a:#f4fbfc, ground-b:#e4f3f6, ground-c:#d2e9ee,
+         ink:#1f3a42, ink-soft:#557680, ink-faint:#86a1a8,
+         surface:#ffffff80, surface-pressed:#ffffffc0, surface-outline:#ffffffd0,
+         tag:#ffffff60, tag-outline:#ffffffd0, tag-held-ink:#ffffff},
+        // 9 Brass: brass; dark brown with golden writing.
+        {swatch:#b8923e, pale:false, ground-a:#17110a, ground-b:#17110a, ground-c:#17110a,
+         ink:#f6e3b4, ink-soft:#e0c992, ink-faint:#a08c60,
+         surface:#2a2014, surface-pressed:#382b1b, surface-outline:transparent,
+         tag:#20180e, tag-outline:#3a2d1c, tag-held-ink:#17110a},
+        // 10 Clear purple: PC purple transparent; lavender.
+        {swatch:#cbb6ee, pale:true, ground-a:#f4effc, ground-b:#e4daf6, ground-c:#d3c4ef,
+         ink:#3d2a63, ink-soft:#7462a0, ink-faint:#9a8cb9,
+         surface:#ffffff80, surface-pressed:#ffffffc0, surface-outline:#ffffffd0,
+         tag:#ffffff60, tag-outline:#ffffffd0, tag-held-ink:#ffffff},
+        // 11 Clear green: PC green transparent; mint.
+        {swatch:#b5e3cc, pale:true, ground-a:#ecfaf4, ground-b:#d3f1e4, ground-c:#b9e6d3,
+         ink:#1d4a3a, ink-soft:#4f8a73, ink-faint:#7fa898,
+         surface:#ffffff80, surface-pressed:#ffffffc0, surface-outline:#ffffffd0,
+         tag:#ffffff60, tag-outline:#ffffffd0, tag-held-ink:#ffffff}
+    ];
+    private property <Theme> colours: root.themes[root.theme];
+    out property <bool> pale: root.colours.pale;
+    out property <color> ground-a: root.colours.ground-a;
+    out property <color> ground-b: root.colours.ground-b;
+    out property <color> ground-c: root.colours.ground-c;
+    out property <bool> ribbon-multiplies: root.pale;
+    private property <color> ink: root.colours.ink;
+    private property <color> ink-soft: root.colours.ink-soft;
+    private property <color> ink-faint: root.colours.ink-faint;
+    private property <color> surface: root.colours.surface;
+    private property <color> surface-pressed: root.colours.surface-pressed;
+    private property <color> surface-outline: root.colours.surface-outline;
     // Sakura (3) has a pale, nearly white pink in the middle. The pale screen
     // cannot show that (the ribbon is multiplied in there), so its middle is
     // only a lighter pink.
-    private property <[color]> lights-a: root.pink ? [#ff5a92,#ff6a4d,#2aa7d8,#ff5a92,#ff7fb0,#f0355a] : [#ff39ac,#ff535c,#3cf1ff,#ff5fa2,#ffa8c9,#ff3b3b];
-    private property <[color]> lights-b: root.pink ? [#b56bea,#f09a1c,#4f7ff0,#ff9cc0,#a987f5,#27b04d] : [#6543ff,#ffbe36,#4191ff,#ffdbe8,#c9a8ff,#35e05a];
-    private property <[color]> lights-c: root.pink ? [#2aa7d8,#27b99a,#b06cf0,#d77be0,#56c2e8,#3f6cf0] : [#15efec,#77ffe1,#dc8eff,#f58fd6,#a8e6ff,#3b7bff];
+    private property <[color]> lights-a: root.pale ? [#ff5a92,#ff6a4d,#2aa7d8,#ff5a92,#ff7fb0,#f0355a] : [#ff39ac,#ff535c,#3cf1ff,#ff5fa2,#ffa8c9,#ff3b3b];
+    private property <[color]> lights-b: root.pale ? [#b56bea,#f09a1c,#4f7ff0,#ff9cc0,#a987f5,#27b04d] : [#6543ff,#ffbe36,#4191ff,#ffdbe8,#c9a8ff,#35e05a];
+    private property <[color]> lights-c: root.pale ? [#2aa7d8,#27b99a,#b06cf0,#d77be0,#56c2e8,#3f6cf0] : [#15efec,#77ffe1,#dc8eff,#f58fd6,#a8e6ff,#3b7bff];
     out property <color> primary-light: root.lights-a[palette];
     out property <color> middle-light: root.lights-b[palette];
     out property <color> edge-light: root.lights-c[palette];
@@ -122,6 +213,8 @@ export component Display inherits Rectangle {
     in-out property <int> scroll-speed: 3; in-out property <bool> pan: true;
     in-out property <bool> auto-mouse: true; in-out property <int> auto-mouse-wait: 2;
     private property <int> ball-tab: 0;
+    // The Display sheet's tabs: 0 Screen, 1 Theme.
+    private property <int> display-tab: 0;
     // What the encoders send to the computer is the keymap's business (set in
     // Vial), not the screen's. The screen acts on a turn only while this
     // layer is up, where the keymap leaves the encoders free: the centre one
@@ -236,16 +329,16 @@ export component Display inherits Rectangle {
             else if(root.effect!=1){root.phase = mod(root.phase+root.speed*0.256,360);}
         } else if(!root.transitioning && root.strip-effect!=4 && root.strip-effect!=1){root.phase = mod(root.phase+root.strip-speed*0.064,360);}
     }}
-    if !root.pink: Rectangle {x:0;y:0;width:480px;height:480px;background:#090820;}
-    // Pink case: pale pink that deepens towards one corner. No halos: on a
+    if !root.pale: Rectangle {x:0;y:0;width:480px;height:480px;background:root.ground-a;}
+    // A pale theme: its gradient over the screen. No halos: on a
     // pale ground the panel's 16-bit colour turns their soft edge into rings.
-    if root.pink: Rectangle {x:0;y:0;width:480px;height:480px;background:@linear-gradient(155deg,#fde9f0 0%,#f8d0de 50%,#f2b9cf 100%);}
+    if root.pale: Rectangle {x:0;y:0;width:480px;height:480px;background:@linear-gradient(155deg,root.ground-a 0%,root.ground-b 50%,root.ground-c 100%);}
     Image {x:-100px;y:-30px;width:410px;height:375px;source:@image-url("assets/neon-halo.png");image-fit:fill;
-        colorize:root.pink ? #ffffff : root.rainbowish ? root.primary-light : root.live-tint;
-        opacity:root.pink || root.effect==4 ? 0 : root.brightness*0.0031;}
+        colorize:root.pale ? #ffffff : root.rainbowish ? root.primary-light : root.live-tint;
+        opacity:root.pale || root.effect==4 ? 0 : root.brightness*0.0031;}
     Image {x:195px;y:100px;width:405px;height:410px;source:@image-url("assets/neon-halo.png");image-fit:fill;
-        colorize:root.pink ? #ffffff : root.rainbowish ? root.edge-light : root.live-tint;
-        opacity:root.pink || root.effect==4 ? 0 : root.brightness*0.0028;}
+        colorize:root.pale ? #ffffff : root.rainbowish ? root.edge-light : root.live-tint;
+        opacity:root.pale || root.effect==4 ? 0 : root.brightness*0.0028;}
     if root.full-orbit && root.baked-orbit && !root.baked-dense && root.effect!=4: BakedOrbit {
         x:root.yaw*0.14px; y:39px+root.pitch*0.14px; width:480px; height:360px;
         tick:root.baked-frame; strength:root.brightness/100;
@@ -347,10 +440,10 @@ export component Display inherits Rectangle {
     for key[i] in ["CAPS","CTRL","SHIFT","ALT","GUI"]: Rectangle {
         private property <bool> held: [root.caps,root.ctrl,root.shift,root.alt,root.gui][i];
         x:14px+i*92px;y:438px;width:84px;height:28px;border-radius:14px;
-        background:self.held ? root.edge-light : root.pink ? #ffffff60 : #15132b;
-        border-width:1px;border-color:self.held ? root.edge-light : root.pink ? #ffffffd0 : #2c2844;
+        background:self.held ? root.edge-light : root.colours.tag;
+        border-width:1px;border-color:self.held ? root.edge-light : root.colours.tag-outline;
         Text {width:100%;height:100%;horizontal-alignment:center;vertical-alignment:center;
-            text:key;font-size:11px;font-weight:700;color:parent.held ? (root.pink ? #ffffff : #090820) : root.ink-faint;}
+            text:key;font-size:11px;font-weight:700;color:parent.held ? root.colours.tag-held-ink : root.ink-faint;}
     }
     if root.panel!=0: Rectangle {x:0;y:0;width:480px;height:480px;background:#33213c30; TouchArea {clicked=>{root.panel=0;}}}
     // Where the sheet is while it slides (the firmware's ribbon hides under it).
@@ -451,14 +544,24 @@ export component Display inherits Rectangle {
                 tapped=>{if(id<0){root.set-own(false);}else{root.set-own(true);root.set-effect(id);} root.picking-effect=false;}}
         }
         if root.page==4: Rectangle {x:24px;y:0;width:416px;height:379px;
+            for name[i] in ["Screen","Theme"]: Chip {x:244px+i*62px;y:26px;width:58px;height:34px;border-radius:12px;text:name;text-size:12px;selected:root.display-tab==i;tapped=>{root.display-tab=i;}}
+          if root.display-tab==0: Rectangle {x:0;y:0;width:416px;height:379px;
             Text {x:0;y:82px;text:"Brightness   "+root.screen-brightness+"%";font-size:13px;color:#765f85;}
             Slide {x:0;y:96px;width:416px;fill:root.slider-fill;minimum:5;maximum:100;value:root.screen-brightness;changed(v)=>{root.screen-brightness=round(v/5)*5;}}
             Text {x:0;y:142px;text:"Dim when idle";font-size:13px;color:#765f85;}
             for secs[i] in [30,60,300,0]: Chip {x:i*105px;y:160px;width:101px;height:38px;border-radius:12px;text:["30 s","1 min","5 min","Never"][i];selected:root.dim-after==secs;tapped=>{root.dim-after=secs;}}
             Text {x:0;y:208px;text:"Turn off when idle";font-size:13px;color:#765f85;}
             for secs[i] in [300,600,1800,0]: Chip {x:i*105px;y:226px;width:101px;height:38px;border-radius:12px;text:["5 min","10 min","30 min","Never"][i];selected:root.sleep-after==secs;tapped=>{root.sleep-after=secs;}}
-            Text {x:0;y:274px;text:"Case colour";font-size:13px;color:#765f85;}
-            for name[i] in ["Black","Clear pink"]: Chip {x:i*212px;y:292px;width:204px;height:38px;border-radius:12px;text:name;selected:root.theme==i;tapped=>{root.theme=i;}}
+          }
+          if root.display-tab==1: Rectangle {x:0;y:0;width:416px;height:379px;
+            // Three to a row; each with a dot of the case's colour.
+            for t[i] in root.theme-order: Rectangle {x:mod(i,3)*140px;y:86px+floor(i/3)*50px;width:136px;height:42px;
+                Chip {x:0;y:0;width:136px;height:42px;border-radius:12px;text:root.theme-names[t];text-size:12px;text-indent:22px;selected:root.theme==t;tapped=>{root.theme=t;}}
+                Rectangle {x:12px;y:14px;width:14px;height:14px;border-radius:7px;border-width:1px;
+                    border-color:root.theme==t ? #ffffff90 : #00000030;background:root.themes[t].swatch;}
+            }
+            Text {x:0;y:296px;width:416px;wrap:word-wrap;font-size:13px;color:#765f85;text:"Named after the colours of the Agar Mini case.";}
+          }
         }
         if root.page==3 && root.editing-color: Rectangle {x:24px;y:0;width:416px;height:379px;
             for name[i] in ["Colour","By layer","Rainbow","By typing"]: Chip {x:i*105px;y:84px;width:101px;height:36px;border-radius:12px;text:name;text-size:12px;selected:root.z-tint-from==i;tapped=>{root.set-tint-from(i);}}
