@@ -1,4 +1,4 @@
-//! The screen's settings as bytes, for the keyboard's storage: four slots of
+//! The screen's settings as bytes, for the keyboard's storage: five slots of
 //! at most 16 bytes each (RMK's `store_user_data`).
 //!
 //! Each slot starts with a version. A slot that is missing, too short or of
@@ -6,13 +6,14 @@
 //! pulled into range. So nothing read back can put the screen into a state
 //! its own controls could not reach.
 
-use crate::{EFFECT_MAX, LedLight, Settings, TINT_FROM_MAX, Zone};
+use crate::{EFFECT_MAX, LAYERS, LedLight, Settings, TINT_FROM_MAX, Zone, layer_roles_ok};
 
 /// The most one slot may hold (RMK: `USER_DATA_MAX_SIZE`).
 pub const SLOT_MAX: usize = 16;
 /// 0: trackball and display, 1: the keys' light, 2: the side LEDs', 3: the
-/// trackball's light.
-pub const SLOTS: usize = 4;
+/// trackball's light, 4: the layers (2026-12-14; a board that never had it
+/// keeps the defaults).
+pub const SLOTS: usize = 5;
 
 /// Slot 0. 2: the encoders' roles left the screen (2026-11-30). 3: scroll
 /// speed, sideways scrolling and the mouse layer came (2026-12-12). 4: the
@@ -26,6 +27,11 @@ const VERSION_BEFORE_SCROLL: u8 = 2;
 const VERSION_KEYS: u8 = 4;
 /// Slots 2 and 3. 2: the same.
 const VERSION_ZONE: u8 = 2;
+/// Slot 4: the scroll layer (or [`NO_LAYER`]), the mouse layer, then each
+/// layer's name.
+const VERSION_LAYERS: u8 = 1;
+/// Slot 4's scroll layer when there is none.
+const NO_LAYER: u8 = u8::MAX;
 
 /// What goes to and comes from storage.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -116,7 +122,16 @@ pub fn encode(s: &Settings) -> Stored {
         s.led_flow,
         s.led_tint_from,
     ];
-    Stored::from_slots([Some(&general), Some(&keys), Some(&zone_bytes(&s.side)), Some(&zone_bytes(&s.ball))])
+    let mut layers = [0; 3 + LAYERS];
+    layers[..3].copy_from_slice(&[VERSION_LAYERS, s.scroll_layer.unwrap_or(NO_LAYER), s.mouse_layer]);
+    layers[3..].copy_from_slice(&s.layer_names);
+    Stored::from_slots([
+        Some(&general),
+        Some(&keys),
+        Some(&zone_bytes(&s.side)),
+        Some(&zone_bytes(&s.ball)),
+        Some(&layers),
+    ])
 }
 
 /// `base` with whatever `stored` holds laid over it.
@@ -166,6 +181,16 @@ pub fn decode(stored: &Stored, base: Settings) -> Settings {
     }
     zone_from(stored.slot(2), &mut s.side);
     zone_from(stored.slot(3), &mut s.ball);
+    let layers = stored.slot(4);
+    if layers.len() == 3 + LAYERS && layers[0] == VERSION_LAYERS {
+        // Roles that could not have been chosen: those of `base` stay.
+        let scroll = (layers[1] != NO_LAYER).then_some(layers[1]);
+        if layer_roles_ok(scroll, layers[2]) {
+            (s.scroll_layer, s.mouse_layer) = (scroll, layers[2]);
+        }
+        // Past the last name: `Ui::apply` takes the last.
+        s.layer_names.copy_from_slice(&layers[3..]);
+    }
     s
 }
 
@@ -187,6 +212,9 @@ mod tests {
             pan: true,
             auto_mouse: true,
             auto_mouse_wait: 2,
+            scroll_layer: Some(3),
+            mouse_layer: 4,
+            layer_names: [0, 1, 2, 5, 6, 7, 15, 15],
             led_effect: 0,
             led_rgb: (189, 124, 255),
             led_tint_from: 0,
@@ -213,6 +241,9 @@ mod tests {
             pan: false,
             auto_mouse: false,
             auto_mouse_wait: 4,
+            scroll_layer: None,
+            mouse_layer: 7,
+            layer_names: [15, 14, 13, 12, 11, 10, 9, 200],
             led_effect: 6,
             led_rgb: (1, 2, 3),
             led_tint_from: 2,
@@ -234,6 +265,31 @@ mod tests {
     }
 
     #[test]
+    fn the_layers_come_back_and_roles_that_could_not_be_chosen_do_not() {
+        let moved = Settings { scroll_layer: Some(6), mouse_layer: 3, layer_names: [0, 8, 2, 4, 5, 7, 6, 15], ..defaults() };
+        let stored = encode(&moved);
+        assert_eq!(stored.slot(4).len(), 11);
+        assert_eq!(decode(&stored, defaults()), moved);
+        let none = Settings { scroll_layer: None, ..defaults() };
+        assert_eq!(encode(&none).slot(4)[1], NO_LAYER);
+        assert_eq!(decode(&encode(&none), defaults()), none);
+        // Stored before the layers came: the defaults.
+        let before = Stored::from_slots([Some(stored.slot(0)), None, None, None, None]);
+        let s = decode(&before, defaults());
+        assert_eq!((s.scroll_layer, s.mouse_layer, s.layer_names), (Some(3), 4, defaults().layer_names));
+        // The base layer, the LED layer, one past the last, the same layer
+        // twice: the roles stay as they were; the names still count.
+        for (scroll, mouse) in [(3, 0), (5, 4), (3, 5), (8, 4), (3, 8), (4, 4), (0, 4), (NO_LAYER, 0)] {
+            let mut bytes = stored.slot(4).to_vec();
+            (bytes[1], bytes[2]) = (scroll, mouse);
+            let s = decode(&Stored::from_slots([None, None, None, None, Some(&bytes)]), defaults());
+            assert_eq!((s.scroll_layer, s.mouse_layer), (Some(3), 4), "{scroll} {mouse}");
+            assert_eq!(s.layer_names, moved.layer_names);
+        }
+        assert!(layer_roles_ok(None, 7) && layer_roles_ok(Some(1), 7) && !layer_roles_ok(Some(7), 7));
+    }
+
+    #[test]
     fn nothing_stored_changes_nothing() {
         assert_eq!(decode(&Stored::default(), defaults()), defaults());
         assert_eq!(decode(&Stored::from_slots([None; SLOTS]), defaults()), defaults());
@@ -246,11 +302,11 @@ mod tests {
         lights.palette = 4;
         lights.ball.own = true;
         let stored = encode(&lights);
-        let only_keys = Stored::from_slots([None, Some(stored.slot(1)), None, None]);
+        let only_keys = Stored::from_slots([None, Some(stored.slot(1)), None, None, None]);
         assert_eq!(decode(&only_keys, defaults()).palette, 4);
         assert_eq!(decode(&only_keys, defaults()).cpi, 800);
         assert!(!decode(&only_keys, defaults()).ball.own);
-        let only_ball = Stored::from_slots([None, None, None, Some(stored.slot(3))]);
+        let only_ball = Stored::from_slots([None, None, None, Some(stored.slot(3)), None]);
         assert!(decode(&only_ball, defaults()).ball.own);
         assert_eq!(decode(&only_ball, defaults()).palette, 0);
     }
@@ -277,22 +333,23 @@ mod tests {
             Some(&stored.slot(1)[..8]),
             Some(&stored.slot(2)[..10]),
             Some(&stored.slot(3)[..1]),
+            Some(&stored.slot(4)[..10]),
         ]);
         assert_eq!(decode(&short, defaults()), defaults());
         // What version 1 wrote (12 bytes, the encoders' roles among them).
-        let old = Stored::from_slots([Some(&[1, 16, 0, 0, 1, 2, 2, 25, 60, 0, 88, 2]), None, None, None]);
+        let old = Stored::from_slots([Some(&[1, 16, 0, 0, 1, 2, 2, 25, 60, 0, 88, 2]), None, None, None, None]);
         assert_eq!(decode(&old, defaults()), defaults());
         // The keys' and a zone's light before the layer's colour came (versions 3 and 1).
-        let old = Stored::from_slots([None, Some(&[3, 3, 5, 1, 2, 3, 100, 0, 2]), Some(&[1, 1, 2, 5, 1, 2, 3, 100, 0, 2]), None]);
+        let old = Stored::from_slots([None, Some(&[3, 3, 5, 1, 2, 3, 100, 0, 2]), Some(&[1, 1, 2, 5, 1, 2, 3, 100, 0, 2]), None, None]);
         assert_eq!(decode(&old, defaults()), defaults());
-        let long = Stored::from_slots([Some(&[VERSION; 17]), None, None, None]);
+        let long = Stored::from_slots([Some(&[VERSION; 17]), None, None, None, None]);
         assert_eq!(decode(&long, defaults()), defaults());
     }
 
     #[test]
     fn slot_0_of_version_3_still_counts() {
         // What the board stored before the theme got a byte: Clear pink in bit 2.
-        let old = Stored::from_slots([Some(&[3, 12, 0b1_1101, 60, 30, 0, 44, 1, 5, 4]), None, None, None]);
+        let old = Stored::from_slots([Some(&[3, 12, 0b1_1101, 60, 30, 0, 44, 1, 5, 4]), None, None, None, None]);
         let s = decode(&old, defaults());
         assert_eq!((s.cpi, s.scroll_ball, s.invert_y, s.theme), (1200, true, false, 1));
         assert_eq!((s.screen_brightness, s.dim_after_s, s.off_after_s), (60, 30, 300));
@@ -311,7 +368,7 @@ mod tests {
     #[test]
     fn slot_0_of_version_2_still_counts() {
         // What the board stored before scrolling and the mouse layer came.
-        let old = Stored::from_slots([Some(&[2, 16, 0b011, 60, 30, 0, 44, 1]), None, None, None]);
+        let old = Stored::from_slots([Some(&[2, 16, 0b011, 60, 30, 0, 44, 1]), None, None, None, None]);
         let s = decode(&old, defaults());
         assert_eq!((s.cpi, s.scroll_ball, s.invert_y, s.theme), (1600, true, true, 0));
         assert_eq!((s.screen_brightness, s.dim_after_s, s.off_after_s), (60, 30, 300));
@@ -335,11 +392,12 @@ mod tests {
             Some(&[VERSION_KEYS, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
             Some(&[VERSION_ZONE, 7, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
             None,
+            None,
         ]);
         let s = decode(&wild, defaults());
         assert_eq!((s.cpi, s.screen_brightness), (3200, 5));
         assert_eq!((s.scroll_speed, s.auto_mouse_wait, s.pan, s.auto_mouse), (5, 4, true, true));
-        let slow = Stored::from_slots([Some(&[VERSION, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0]), None, None, None]);
+        let slow = Stored::from_slots([Some(&[VERSION, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0]), None, None, None, None]);
         assert_eq!(decode(&slow, defaults()).scroll_speed, 1);
         assert_eq!((decode(&slow, defaults()).cpi, decode(&slow, defaults()).screen_brightness), (200, 100));
         assert_eq!((s.led_effect, s.palette, s.led_brightness, s.led_speed, s.led_flow, s.theme), (7, 5, 100, 100, 3, 1));

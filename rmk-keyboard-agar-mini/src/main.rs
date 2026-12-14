@@ -480,7 +480,9 @@ fn configure_behavior(behavior: &mut BehaviorConfig) {
     // Move the ball: mouse layer, dropped 1 s after the motion stops, or at
     // once by a key that is no mouse key (user, 2026-12-07; the Aerogu34
     // has only the timeout). Not while the scroll layer is held. On / off
-    // and the wait: the screen's Trackball sheet, Auto tab (ui_lab.rs).
+    // and the wait: the screen's Trackball sheet, Auto tab; the layer and
+    // the scroll layer: its Display sheet, Layers tab (ui_lab.rs). These
+    // are the keymap's, for a firmware without that screen.
     const EXCLUDE: &[u8] = &[keymap::LAYER_SCROLL];
     // The list's size is fixed at build time by rmk-constants.toml
     // (`[rmk] max_auto_mouse_layers`); with no room the push below would

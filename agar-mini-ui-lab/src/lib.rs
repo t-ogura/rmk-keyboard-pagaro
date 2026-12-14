@@ -21,7 +21,7 @@ use core::time::Duration;
 use slint::platform::software_renderer::PremultipliedRgbaColor;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, PhysicalSize, PlatformError, SharedString};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, PlatformError, SharedString, VecModel};
 
 pub use slint::platform::software_renderer::Rgb565Pixel;
 
@@ -42,7 +42,7 @@ pub const PIXELS: usize = WIDTH * HEIGHT;
 /// What the keyboard side knows and the screen shows.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct KeyboardState {
-    /// The screen has names for layers 0..=3 only.
+    /// The top layer, 0..[`LAYERS`]: its name is shown.
     pub layer: u8,
     pub caps_lock: bool,
     pub ctrl: bool,
@@ -76,6 +76,13 @@ pub struct Settings {
     /// How long the mouse layer stays once the ball stops: an index into
     /// [`AUTO_MOUSE_WAITS_MS`].
     pub auto_mouse_wait: u8,
+    /// The layer on which the ball scrolls, if any, and the one moving the
+    /// ball brings up: see [`layer_roles_ok`].
+    pub scroll_layer: Option<u8>,
+    pub mouse_layer: u8,
+    /// Each layer's name: its place in display.slint `layer-name-list`. A
+    /// number past the last name counts as the last ([`Ui::apply`]).
+    pub layer_names: [u8; LAYERS],
     /// 0 rainbow, 1 solid, 2 breathing, 3 wave, 4 off, 5 comet, 6 reactive, 7 heatmap.
     pub led_effect: u8,
     pub led_rgb: (u8, u8, u8),
@@ -132,6 +139,23 @@ pub struct Zone {
 pub const SCROLL_DIVISORS: [u8; 5] = [24, 18, 12, 8, 6];
 /// The mouse layer's wait for the Trackball sheet's five choices, ms.
 pub const AUTO_MOUSE_WAITS_MS: [u16; 5] = [500, 750, 1000, 1500, 2000];
+/// The keyboard's layers (the firmware's `NUM_LAYER`).
+pub const LAYERS: usize = 8;
+/// The layer on which the encoders set the LEDs (the firmware's
+/// `LAYER_LED`, display.slint `led-layer`). It stays where it is: moved, the
+/// keymap's encoders there would have to be emptied in Vial as well.
+pub const LED_LAYER: u8 = 5;
+/// The scroll and mouse layers until others are chosen (the firmware's
+/// `LAYER_SCROLL`, `LAYER_MOUSE`).
+pub const DEFAULT_LAYER_ROLES: (Option<u8>, u8) = (Some(3), 4);
+
+/// Whether these can be the scroll layer and the mouse layer: each one of
+/// layers 1.. (not the base layer), not [`LED_LAYER`], and not the same.
+pub fn layer_roles_ok(scroll: Option<u8>, mouse: u8) -> bool {
+    let free = |layer: u8| (1..LAYERS as u8).contains(&layer) && layer != LED_LAYER;
+    free(mouse) && scroll.is_none_or(|scroll| free(scroll) && scroll != mouse)
+}
+
 /// The CPI keys step between these.
 pub const CPI_PRESETS: [u16; 4] = [400, 800, 1200, 1600];
 
@@ -953,6 +977,11 @@ impl Ui {
         theme.min(self.theme_count() - 1) as i32
     }
 
+    /// How many names a layer can be given.
+    pub fn layer_name_count(&self) -> u8 {
+        self.main.get_layer_name_count().clamp(1, u8::MAX as i32) as u8
+    }
+
     /// The rainbow's colours: 0 Arcade, 1 Tropical, 2 Ice, 3 Sakura, 4 Pastel, 5 Gaming.
     pub fn set_flow(&mut self, flow: u8) {
         self.main.set_flow(flow.min(3) as i32);
@@ -1088,6 +1117,10 @@ impl Ui {
 
     pub fn settings(&self) -> Settings {
         let tint = self.main.get_tint();
+        // The screen gives no other; should it, the defaults.
+        let roles = (u8::try_from(self.main.get_scroll_layer()).ok(), self.main.get_mouse_layer().clamp(0, 255) as u8);
+        let (scroll_layer, mouse_layer) = if layer_roles_ok(roles.0, roles.1) { roles } else { DEFAULT_LAYER_ROLES };
+        let names = self.main.get_layer_names();
         Settings {
             cpi: self.main.get_cpi() as u16,
             scroll_ball: self.main.get_scroll_ball(),
@@ -1096,6 +1129,9 @@ impl Ui {
             pan: self.main.get_pan(),
             auto_mouse: self.main.get_auto_mouse(),
             auto_mouse_wait: self.main.get_auto_mouse_wait().clamp(0, 4) as u8,
+            scroll_layer,
+            mouse_layer,
+            layer_names: core::array::from_fn(|layer| names.row_data(layer).unwrap_or(0).clamp(0, u8::MAX as i32) as u8),
             led_effect: self.main.get_effect().clamp(0, EFFECT_MAX as i32) as u8,
             led_rgb: (tint.red(), tint.green(), tint.blue()),
             led_tint_from: self.main.get_tint_from().clamp(0, TINT_FROM_MAX as i32) as u8,
@@ -1142,6 +1178,16 @@ impl Ui {
         m.set_pan(settings.pan);
         m.set_auto_mouse(settings.auto_mouse);
         m.set_auto_mouse_wait(settings.auto_mouse_wait.min(4) as i32);
+        let (scroll, mouse) = if layer_roles_ok(settings.scroll_layer, settings.mouse_layer) {
+            (settings.scroll_layer, settings.mouse_layer)
+        } else {
+            DEFAULT_LAYER_ROLES
+        };
+        m.set_scroll_layer(scroll.map_or(-1, i32::from));
+        m.set_mouse_layer(mouse as i32);
+        let last = self.layer_name_count() - 1;
+        let names = settings.layer_names.map(|name| name.min(last) as i32);
+        m.set_layer_names(ModelRc::new(VecModel::from(alloc::vec::Vec::from(names))));
         m.set_effect(settings.led_effect.min(EFFECT_MAX) as i32);
         m.set_tint_from(settings.led_tint_from.min(TINT_FROM_MAX) as i32);
         let (r, g, b) = settings.led_rgb;

@@ -50,12 +50,14 @@ Pagaro は、Agar Mini と互換の 40 キーのキーボードです（有線�
 | スクロールの速さ（5 段階）、横スクロール | 画面（Trackball の Scroll） | |
 | オートマウスレイヤーの入／切、消えるまでの時間（0.5〜2 秒） | 画面（Trackball の Auto） | |
 | 画面のテーマ（Agar Mini のケースの 12 色に合わせたもの：Black、Gray、Purple、Camo green、Red、Brass、Silver、White、Clear、Clear pink、Clear purple、Clear green） | 画面（Display の Theme） | テーマを足すときは `ui-lab/slint/display.slint` の `themes` と `theme-names` の最後に 1 つずつ、`theme-order` に並べたい位置で番号を書きます |
+| スクロールのレイヤー（初めは 3、なしにもできる）とマウスのレイヤー（初めは 4） | 画面（Display の Layers） | 役割を移しても、レイヤーを呼ぶキーはそのままです（初めは D、K、Grave の長押しがレイヤー 3）。Vial で付け替えます |
+| レイヤーの名前（一覧から選ぶ） | 画面（Display の Layers） | 名前を足すときは `ui-lab/slint/display.slint` の `layer-name-list` の最後に 1 つ書きます（画面に並ぶのは 16 まで） |
 | レイヤーの数 | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs` の `NUM_LAYER` |
-| スクロール（3）、マウス（4）、LED 設定（5）に使うレイヤー | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs` |
-| オートマウスのレイヤー（4）、残す修飾キー | ビルド | `rmk-keyboard-agar-mini/src/main.rs` の `configure_behavior` |
+| LED 設定（5）に使うレイヤー、スクロールとマウスのレイヤーの初めの値 | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs` |
+| オートマウスで残す修飾キー | ビルド | `rmk-keyboard-agar-mini/src/main.rs` の `configure_behavior` |
 | センサーの向き、Precise hold の遅さ（1/4） | ビルド | `rmk-keyboard-agar-mini/src/main.rs`、`src/pointing_mode.rs` |
 | 初期のキーマップ、タップとホールドの初期値、キーごとに別の判定にすること | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs`、`src/main.rs` の `configure_behavior` |
-| 画面のデザイン、レイヤー名 | ビルド | `ui-lab/slint/display.slint` |
+| 画面のデザイン、選べるレイヤー名の一覧 | ビルド | `ui-lab/slint/display.slint` |
 
 Vial はキーボードをつなぐと自動で認識します。ソースでキーごとに別の判定を決めた位置は、Vial で
 そのキーを書き換えても、その判定が残ります。

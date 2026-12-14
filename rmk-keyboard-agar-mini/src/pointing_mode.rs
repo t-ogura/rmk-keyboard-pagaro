@@ -4,20 +4,25 @@
 //!
 //! | layer | mode |
 //! | --- | --- |
-//! | 3 (scroll) | `Scroll`, the screen's scroll speed |
-//! | 4 (mouse) | whatever was already active |
+//! | the scroll layer (3 at first) | `Scroll`, the screen's scroll speed |
+//! | the mouse layer (4 at first) | whatever was already active |
 //! | anything else | `Cursor`, 1:1 (1/4 while a Precise key is held) |
+//!
+//! Which layers those are: the screen's Display sheet, Layers tab (there
+//! may be no scroll layer at all); without that screen, the keymap's.
 //!
 //! The scroll speed (1/24 .. 1/6, 1/12 at first), sideways scrolling and
 //! "Scroll" on every layer come from the screen's Trackball sheet. A
 //! Scroll hold key from Vial's User tab scrolls on any layer (`user_key`).
 //!
 //! `LayerChangeEvent` reports only the top active layer, so the auto mouse
-//! layer (4, above the scroll layer) says nothing about whether layer 3 is
-//! held underneath. Two measures keep the mode right, and both matter:
-//! layer 4 leaves the mode alone, and the auto mouse layer is excluded while
-//! layer 3 is active (main.rs, `configure_behavior`), so a definitive
-//! `LayerChangeEvent(3)` always follows.
+//! layer, when above the scroll layer, says nothing about whether the
+//! scroll layer is held underneath. Two measures keep the mode right, and
+//! both matter: the mouse layer leaves the mode alone, and the auto mouse
+//! layer is excluded while the scroll layer is active (main.rs,
+//! `configure_behavior`; the screen moves the exclusion with the scroll
+//! layer), so a definitive `LayerChangeEvent` of the scroll layer always
+//! follows.
 //!
 //! The axes arrive here already turned for this board's sensor mounting
 //! (main.rs, `PointingProcessorConfig`). Wheel direction: reported the
@@ -46,6 +51,11 @@ static INVERT_Y: AtomicBool = AtomicBool::new(false);
 static SCROLL_DIVISOR: AtomicU8 = AtomicU8::new(12);
 /// The ball scrolls sideways as well.
 static PAN: AtomicBool = AtomicBool::new(true);
+/// The scroll layer ([`NO_LAYER`]: none) and the mouse layer: the screen's
+/// Layers tab.
+static SCROLL_LAYER: AtomicU8 = AtomicU8::new(LAYER_SCROLL);
+static MOUSE_LAYER: AtomicU8 = AtomicU8::new(LAYER_MOUSE);
+const NO_LAYER: u8 = u8::MAX;
 
 #[allow(dead_code)] // only the ui-lab screen sets them
 pub fn set_preferences(cpi: u16, ball_scrolls: bool, invert_y: bool, scroll_divisor: u8, pan: bool) {
@@ -54,6 +64,14 @@ pub fn set_preferences(cpi: u16, ball_scrolls: bool, invert_y: bool, scroll_divi
     INVERT_Y.store(invert_y, Ordering::Relaxed);
     SCROLL_DIVISOR.store(scroll_divisor.max(1), Ordering::Relaxed);
     PAN.store(pan, Ordering::Relaxed);
+}
+
+/// The scroll layer (`None`: the ball scrolls on no layer of its own) and
+/// the mouse layer. Taken within 200 ms, also while a layer is up.
+#[allow(dead_code)] // only the ui-lab screen sets them
+pub fn set_layers(scroll: Option<u8>, mouse: u8) {
+    SCROLL_LAYER.store(scroll.unwrap_or(NO_LAYER), Ordering::Relaxed);
+    MOUSE_LAYER.store(mouse, Ordering::Relaxed);
 }
 
 /// Vial's User keys for the trackball, by number (User 0 = 0x7E00). Their
@@ -128,6 +146,8 @@ fn scroll_mode(invert_y: bool, divisor: u8, pan: bool) -> PointingMode {
 /// here at once, the others by way of the screen, which owns those settings.
 #[processor(subscribe = [LayerChangeEvent, ActionEvent], poll_interval = 200)]
 pub struct PointingModeController {
+    /// The top layer, as last reported.
+    top: u8,
     /// The scroll layer is held.
     scroll_layer: bool,
     /// A Scroll hold key is held.
@@ -142,6 +162,7 @@ pub struct PointingModeController {
 impl PointingModeController {
     pub fn new() -> Self {
         Self {
+            top: 0,
             scroll_layer: false,
             scroll_held: false,
             precise: false,
@@ -166,13 +187,21 @@ impl PointingModeController {
         });
     }
 
-    async fn on_layer_change_event(&mut self, event: LayerChangeEvent) {
-        match event.0 {
-            LAYER_SCROLL => self.scroll_layer = true,
-            // Says nothing about the scroll layer underneath: see above.
-            LAYER_MOUSE => return,
-            _ => self.scroll_layer = false,
+    /// Whether the scroll layer is up, from the top layer. The mouse layer on
+    /// top says nothing about the scroll layer underneath (see above): then
+    /// it stays as it was.
+    fn follow_top(&mut self) {
+        if self.top != MOUSE_LAYER.load(Ordering::Relaxed) {
+            self.scroll_layer = self.top == SCROLL_LAYER.load(Ordering::Relaxed);
         }
+    }
+
+    async fn on_layer_change_event(&mut self, event: LayerChangeEvent) {
+        self.top = event.0;
+        if self.top == MOUSE_LAYER.load(Ordering::Relaxed) {
+            return;
+        }
+        self.follow_top();
         let mode = self.wanted();
         if mode == self.mode {
             return;
@@ -205,6 +234,8 @@ impl PointingModeController {
     }
 
     async fn poll(&mut self) {
+        // The screen may have moved the scroll layer.
+        self.follow_top();
         self.mode = self.wanted();
         self.publish();
         let cpi = CPI.load(Ordering::Relaxed);

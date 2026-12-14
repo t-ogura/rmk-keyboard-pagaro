@@ -135,6 +135,12 @@ export component LabWindow inherits Window {
     in-out property <bool> pan <=> d.pan;
     in-out property <bool> auto-mouse <=> d.auto-mouse;
     in-out property <int> auto-mouse-wait <=> d.auto-mouse-wait;
+    // The Display sheet's Layers tab: scroll layer (-1 none), mouse layer,
+    // and each layer's name as a place in display.slint `layer-name-list`.
+    in-out property <int> scroll-layer <=> d.scroll-layer;
+    in-out property <int> mouse-layer <=> d.mouse-layer;
+    in-out property <[int]> layer-names <=> d.layer-names;
+    out property <int> layer-name-count: d.layer-name-count;
     in-out property <float> brightness <=> d.brightness;
     in-out property <float> speed <=> d.speed;
     in-out property <int> flow <=> d.flow;

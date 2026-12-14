@@ -35,7 +35,9 @@ pub(crate) const NUM_LAYER: usize = 8;
 /// 0 = left (GP1 / GP0), 1 = centre (GP37 / GP40).
 pub(crate) const NUM_ENCODER: usize = 2;
 
-/// Layers by what they are for.
+/// Layers by what they are for, at first: the screen's Layers tab can give
+/// both roles to other layers (pointing_mode.rs). The keys below that bring
+/// layer 3 up stay as they are; Vial changes them.
 pub(crate) const LAYER_SCROLL: u8 = 3;
 pub(crate) const LAYER_MOUSE: u8 = 4;
 

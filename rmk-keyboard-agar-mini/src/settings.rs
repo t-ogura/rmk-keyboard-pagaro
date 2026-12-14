@@ -46,11 +46,12 @@ pub async fn task() {
         }
     }
     info!(
-        "settings: read {} + {} + {} + {} bytes from storage",
+        "settings: read {} + {} + {} + {} + {} bytes from storage",
         stored.slot(0).len(),
         stored.slot(1).len(),
         stored.slot(2).len(),
-        stored.slot(3).len()
+        stored.slot(3).len(),
+        stored.slot(4).len()
     );
     READ.lock(|cell| cell.set(Some(stored)));
     // What storage holds now: a slot that has not changed is not written again.

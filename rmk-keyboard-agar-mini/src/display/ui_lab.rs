@@ -42,6 +42,14 @@ use embedded_alloc::LlffHeap;
 use super::{Panel, PsramRegion, TouchPanel, cst9220};
 use crate::screen_state;
 
+// The screen's layers are the keymap's.
+const _: () = assert!(agar_mini_ui_lab::LAYERS == crate::keymap::NUM_LAYER);
+const _: () = assert!(agar_mini_ui_lab::LED_LAYER as usize == crate::keymap::LAYER_LED);
+const _: () = assert!(matches!(
+    agar_mini_ui_lab::DEFAULT_LAYER_ROLES,
+    (Some(crate::keymap::LAYER_SCROLL), crate::keymap::LAYER_MOUSE)
+));
+
 /// PSRAM layout: the frame buffer first, then Slint's heap.
 const FRAME_BYTES: usize = PIXELS * 2;
 const HEAP_SIZE: usize = 4 * 1024 * 1024;
@@ -792,6 +800,11 @@ pub async fn run(mut panel: Panel, mut touch: TouchPanel, psram: Option<PsramReg
         // The mouse layer: RMK's runner reads these at each motion.
         rmk::keyboard::set_auto_mouse_enabled(set.auto_mouse);
         rmk::keyboard::set_auto_mouse_timeout(Some(embassy_time::Duration::from_millis(set.auto_mouse_wait_ms() as u64)));
+        // The scroll and mouse layers: the Display sheet's Layers tab. While
+        // the scroll layer is up the mouse layer stays down.
+        crate::pointing_mode::set_layers(set.scroll_layer, set.mouse_layer);
+        rmk::keyboard::set_auto_mouse_layer(Some(set.mouse_layer));
+        rmk::keyboard::set_auto_mouse_exclude_layers(Some(set.scroll_layer.as_slice()));
         let now = saved::encode(&set);
         if now == stored {
             unsaved = None;
