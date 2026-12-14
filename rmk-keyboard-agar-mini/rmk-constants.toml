@@ -10,12 +10,13 @@
 [rmk]
 max_auto_mouse_layers = 1
 
-# Key actions, as they resolve (tap or hold decided). One subscriber: the
+# Key actions, as they resolve (tap or hold decided). Two subscribers: the
 # auto mouse layer, which leaves its layer on a key that is no mouse key
-# (main.rs, `with_deactivate_on_key`). RMK reserves none by default and
-# panics at start-up without it; main.rs refuses to build instead.
+# (main.rs, `with_deactivate_on_key`), and the trackball's User keys
+# (pointing_mode.rs). RMK reserves none by default and panics at start-up
+# without them; main.rs refuses to build instead.
 [event.action]
-subs = 1
+subs = 2
 
 # Subscribers to layer changes. Base count; RMK adds the slots its own
 # feature-gated tasks need on top. Overrunning a reservation panics at

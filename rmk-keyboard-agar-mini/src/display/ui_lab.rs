@@ -745,6 +745,16 @@ pub async fn run(mut panel: Panel, mut touch: TouchPanel, psram: Option<PsramReg
         if input.key_pressed {
             ui.activity();
         }
+        // Keys from Vial's User tab that change the Trackball sheet's settings.
+        for _ in 0..input.cpi_keys.unsigned_abs() {
+            ui.cpi_key(input.cpi_keys > 0);
+        }
+        if input.scroll_toggles % 2 != 0 {
+            ui.toggle_scroll_ball();
+        }
+        if input.auto_mouse_toggles % 2 != 0 {
+            ui.toggle_auto_mouse();
+        }
         // One pass in six with core 0 parked (`bench.rs` says why).
         #[cfg(feature = "bench")]
         let mode = {
@@ -778,7 +788,10 @@ pub async fn run(mut panel: Panel, mut touch: TouchPanel, psram: Option<PsramReg
         // The key LEDs follow the screen's Light studio, the trackball its
         // Trackball sheet.
         let set = ui.settings();
-        crate::pointing_mode::set_preferences(set.cpi, set.scroll_ball, set.invert_y);
+        crate::pointing_mode::set_preferences(set.cpi, set.scroll_ball, set.invert_y, set.scroll_divisor(), set.pan);
+        // The mouse layer: RMK's runner reads these at each motion.
+        rmk::keyboard::set_auto_mouse_enabled(set.auto_mouse);
+        rmk::keyboard::set_auto_mouse_timeout(Some(embassy_time::Duration::from_millis(set.auto_mouse_wait_ms() as u64)));
         let now = saved::encode(&set);
         if now == stored {
             unsaved = None;

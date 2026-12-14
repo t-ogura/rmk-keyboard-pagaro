@@ -129,7 +129,7 @@ panel-75mhz = []
 # No `rp2040` feature: it is written for the RP2040 (boot ROM call, watchdog,
 # PIO serial). The pieces needed from it are re-done in this crate
 # (src/trackball.rs).
-rmk = { git = "https://github.com/t-ogura/rmk", rev = "88d90153276a54caed5921faaa8f72df144a840d", default-features = false, features = [
+rmk = { git = "https://github.com/t-ogura/rmk", rev = "4585e751628203764b72a40235eac75b023c7fb1", default-features = false, features = [
     "storage",
     "vial",
 ] }

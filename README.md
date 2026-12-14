@@ -43,14 +43,17 @@ Pagaro は、Agar Mini と互換の 40 キーのキーボードです（有線�
 | キーマップ（8 レイヤー） | Vial | ロックの解除は左上と右上のキーを同時に押します |
 | エンコーダーの回転（レイヤーごと） | Vial | 押し込みはキーマップの最下段にあります |
 | コンボ、マクロ、タップダンス | Vial | |
+| トラックボール用のキー（Scroll hold、Scroll toggle、CPI −／＋、Precise hold、Auto mouse 入／切） | Vial の「User」タブ | 好きな位置に置けます。Scroll toggle、CPI、Auto mouse は画面の設定を切り替えるキーで、変えた値は画面に出て保存されます |
 | タップとホールドの時間など（Tapping term、Permissive hold ほか） | Vial の「QMK Settings」 | すべてのタップとホールドのキー（最初からある 13 個を含む）に効きます。初期値はホールド 300 ms、Permissive hold |
 | キー、サイド、トラックボールの LED（効果、色、明るさ、速さ） | 画面 | |
-| トラックボールの速さ（CPI）、スクロール／ポインタの切り替え、上下の向き | 画面 | |
+| トラックボールの速さ（CPI）、スクロール／ポインタの切り替え、上下の向き | 画面（Trackball の Ball） | |
+| スクロールの速さ（5 段階）、横スクロール | 画面（Trackball の Scroll） | |
+| オートマウスレイヤーの入／切、消えるまでの時間（0.5〜2 秒） | 画面（Trackball の Auto） | |
 | 画面のテーマ（Black ／ Clear pink） | 画面 | |
 | レイヤーの数 | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs` の `NUM_LAYER` |
 | スクロール（3）、マウス（4）、LED 設定（5）に使うレイヤー | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs` |
-| オートマウスレイヤー（待ち時間 1000 ms、レイヤー、残す修飾キー） | ビルド | `rmk-keyboard-agar-mini/src/main.rs` の `configure_behavior` |
-| スクロールの細かさ（1/12）、センサーの向き | ビルド | `rmk-keyboard-agar-mini/src/pointing_mode.rs`、`src/main.rs` |
+| オートマウスのレイヤー（4）、残す修飾キー | ビルド | `rmk-keyboard-agar-mini/src/main.rs` の `configure_behavior` |
+| センサーの向き、Precise hold の遅さ（1/4） | ビルド | `rmk-keyboard-agar-mini/src/main.rs`、`src/pointing_mode.rs` |
 | 初期のキーマップ、タップとホールドの初期値、キーごとに別の判定にすること | ビルド | `rmk-keyboard-agar-mini/src/keymap.rs`、`src/main.rs` の `configure_behavior` |
 | 画面のデザイン、レイヤー名 | ビルド | `ui-lab/slint/display.slint` |
 

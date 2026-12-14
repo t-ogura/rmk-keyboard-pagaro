@@ -43,6 +43,12 @@ static ENCODER_CENTER: AtomicI16 = AtomicI16::new(0);
 static BALL_X: AtomicI16 = AtomicI16::new(0);
 static BALL_Y: AtomicI16 = AtomicI16::new(0);
 static KEY_PRESSED: AtomicBool = AtomicBool::new(false);
+/// Keys from Vial's User tab that change the screen's settings
+/// (`pointing_mode::user_key`): CPI steps (up positive) and how often each
+/// switch was pressed. The screen owns those settings, so it applies them.
+static CPI_KEYS: AtomicI16 = AtomicI16::new(0);
+static SCROLL_TOGGLES: AtomicI16 = AtomicI16::new(0);
+static AUTO_MOUSE_TOGGLES: AtomicI16 = AtomicI16::new(0);
 /// Set by the UI loop while the panel is dimmed or off: only then do keys and
 /// the trackball wake it at once. Otherwise it picks them up on its next
 /// frame, which keeps a rolling ball from making it redraw 125 times a second.
@@ -58,6 +64,9 @@ pub struct Input {
     pub encoder_center: i16,
     pub ball: (i16, i16),
     pub key_pressed: bool,
+    pub cpi_keys: i16,
+    pub scroll_toggles: i16,
+    pub auto_mouse_toggles: i16,
 }
 
 /// Everything since the last call.
@@ -68,7 +77,24 @@ pub fn take_input() -> Input {
         encoder_center: ENCODER_CENTER.swap(0, Ordering::Relaxed),
         ball: (BALL_X.swap(0, Ordering::Relaxed), BALL_Y.swap(0, Ordering::Relaxed)),
         key_pressed: KEY_PRESSED.swap(false, Ordering::Relaxed),
+        cpi_keys: CPI_KEYS.swap(0, Ordering::Relaxed),
+        scroll_toggles: SCROLL_TOGGLES.swap(0, Ordering::Relaxed),
+        auto_mouse_toggles: AUTO_MOUSE_TOGGLES.swap(0, Ordering::Relaxed),
     }
+}
+
+/// A key that changes one of the screen's settings went down (core 0).
+#[allow(dead_code)] // only the ui-lab screen takes them
+pub fn setting_key(id: u8) {
+    use crate::pointing_mode::user_key;
+    match id {
+        user_key::CPI_DOWN => add(&CPI_KEYS, -1),
+        user_key::CPI_UP => add(&CPI_KEYS, 1),
+        user_key::SCROLL_TOGGLE => add(&SCROLL_TOGGLES, 1),
+        user_key::AUTO_MOUSE_TOGGLE => add(&AUTO_MOUSE_TOGGLES, 1),
+        _ => return,
+    }
+    CHANGED.signal(());
 }
 
 #[allow(dead_code)]

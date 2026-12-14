@@ -116,6 +116,12 @@ export component Display inherits Rectangle {
     private property <[color]> bridge-colors: [#8a8496,#ffd23c,#ff8a2a,#35e05a];
     in-out property <int> panel: 0;
     in-out property <int> cpi: 800; in-out property <bool> scroll-ball; in-out property <bool> invert;
+    // The Trackball sheet's Scroll and Auto tabs: scroll speed 1..=5 (3 = 1/12),
+    // sideways scrolling, the mouse layer and its wait (an index: 0.5, 0.75,
+    // 1, 1.5, 2 s). `ball-tab`: which of Ball, Scroll, Auto is open.
+    in-out property <int> scroll-speed: 3; in-out property <bool> pan: true;
+    in-out property <bool> auto-mouse: true; in-out property <int> auto-mouse-wait: 2;
+    private property <int> ball-tab: 0;
     // What the encoders send to the computer is the keymap's business (set in
     // Vial), not the screen's. The screen acts on a turn only while this
     // layer is up, where the keymap leaves the encoders free: the centre one
@@ -379,6 +385,8 @@ export component Display inherits Rectangle {
         Text {x:24px;y:40px;text:["","Trackball","","Light studio","Display"][root.page];font-size:28px;color:#33213f;}
         Chip {x:396px;y:20px;width:44px;height:44px;border-radius:22px;text:"×";text-size:24px;tapped=>{root.panel=0;}}
         if root.page==1: Rectangle {x:24px;y:0;width:416px;height:379px;
+            for name[i] in ["Ball","Scroll","Auto"]: Chip {x:182px+i*62px;y:26px;width:58px;height:34px;border-radius:12px;text:name;text-size:12px;selected:root.ball-tab==i;tapped=>{root.ball-tab=i;}}
+          if root.ball-tab==0: Rectangle {x:0;y:0;width:416px;height:379px;
             Text {x:0;y:86px;text:root.cpi+" CPI";font-size:36px;color:#543564;}
             Chip {x:316px;y:88px;width:46px;height:46px;border-radius:23px;text:"−";text-size:22px;tapped=>{root.cpi=max(200,root.cpi - 100);}}
             Chip {x:370px;y:88px;width:46px;height:46px;border-radius:23px;text:"+";text-size:22px;tapped=>{root.cpi=min(3200,root.cpi+100);}}
@@ -386,6 +394,19 @@ export component Display inherits Rectangle {
             for preset[i] in [400,800,1200,1600]: Chip {x:i*105px;y:192px;width:101px;height:40px;border-radius:12px;text:preset;selected:root.cpi==preset;tapped=>{root.cpi=preset;}}
             for name[i] in ["Pointer","Scroll"]: Chip {x:i*212px;y:246px;width:204px;height:44px;text:name;selected:root.scroll-ball==(i==1);tapped=>{root.scroll-ball=i==1;}}
             Toggle {x:0;y:304px;width:416px;text:"Invert Y";motion:root.motion;checked <=> root.invert;}
+          }
+          if root.ball-tab==1: Rectangle {x:0;y:0;width:416px;height:379px;
+            Text {x:0;y:86px;text:"Scroll speed";font-size:13px;color:#765f85;}
+            for name[i] in ["Slowest","Slow","Normal","Fast","Fastest"]: Chip {x:i*84px;y:104px;width:80px;height:44px;border-radius:12px;text:name;text-size:12px;selected:root.scroll-speed==i+1;tapped=>{root.scroll-speed=i+1;}}
+            Toggle {x:0;y:166px;width:416px;text:"Horizontal scroll";motion:root.motion;checked <=> root.pan;}
+            Text {x:0;y:232px;width:416px;wrap:word-wrap;font-size:13px;color:#765f85;text:"The ball scrolls while the scroll layer is held, on every layer when Ball is set to Scroll, and while a Scroll hold key is held: put one anywhere from Vial's User tab.";}
+          }
+          if root.ball-tab==2: Rectangle {x:0;y:0;width:416px;height:379px;
+            Toggle {x:0;y:86px;width:416px;text:"Mouse layer when the ball moves";motion:root.motion;checked <=> root.auto-mouse;}
+            Text {x:0;y:152px;text:"Back to the keys after";font-size:13px;color:#765f85;}
+            for name[i] in ["0.5 s","0.75 s","1 s","1.5 s","2 s"]: Chip {x:i*84px;y:170px;width:80px;height:40px;border-radius:12px;text:name;text-size:13px;selected:root.auto-mouse-wait==i;tapped=>{root.auto-mouse-wait=i;}}
+            Text {x:0;y:228px;width:416px;wrap:word-wrap;font-size:13px;color:#765f85;text:"The mouse layer (4) comes up when the ball moves and goes this long after it stops, or at once at a key that is no mouse key. Ctrl, Shift, Alt and Gui keep it, for a click with them.";}
+          }
         }
         if root.page==3 && !root.editing-color && !root.picking-effect: Rectangle {x:20px;y:0;width:424px;height:379px;
             for name[i] in ["Keys","Side","Ball"]: Chip {x:186px+i*62px;y:26px;width:58px;height:34px;border-radius:12px;text:name;text-size:12px;selected:root.zone==i;tapped=>{root.zone=i;}}

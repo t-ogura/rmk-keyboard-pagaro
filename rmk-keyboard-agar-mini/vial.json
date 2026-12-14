@@ -3,6 +3,14 @@
     "vendorId": "0x4F47",
     "productId": "0xA9A2",
     "lighting": "none",
+    "customKeycodes": [
+        {"name": "Scroll\nhold", "title": "Scroll (hold): the ball scrolls while this key is held", "shortName": "ScrlHold"},
+        {"name": "Scroll\ntoggle", "title": "Scroll toggle: the ball scrolls or points (the screen's Pointer / Scroll)", "shortName": "ScrlTgl"},
+        {"name": "CPI\n-", "title": "CPI down: 1600, 1200, 800, 400", "shortName": "CPI-"},
+        {"name": "CPI\n+", "title": "CPI up: 400, 800, 1200, 1600", "shortName": "CPI+"},
+        {"name": "Precise\nhold", "title": "Precise (hold): the pointer moves at a quarter of its speed while this key is held", "shortName": "Precise"},
+        {"name": "Auto\nmouse", "title": "Auto mouse on / off: the mouse layer when the ball moves (the screen's Trackball, Auto)", "shortName": "AutoMs"}
+    ],
     "matrix": {
         "rows": 4,
         "cols": 10

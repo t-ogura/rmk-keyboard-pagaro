@@ -67,6 +67,15 @@ pub struct Settings {
     pub cpi: u16,
     pub scroll_ball: bool,
     pub invert_y: bool,
+    /// How fast the ball scrolls, 1 (slowest) ..= 5: [`SCROLL_DIVISORS`].
+    pub scroll_speed: u8,
+    /// The ball scrolls sideways as well.
+    pub pan: bool,
+    /// Moving the ball brings up the mouse layer.
+    pub auto_mouse: bool,
+    /// How long the mouse layer stays once the ball stops: an index into
+    /// [`AUTO_MOUSE_WAITS_MS`].
+    pub auto_mouse_wait: u8,
     /// 0 rainbow, 1 solid, 2 breathing, 3 wave, 4 off, 5 comet, 6 reactive, 7 heatmap.
     pub led_effect: u8,
     pub led_rgb: (u8, u8, u8),
@@ -117,7 +126,35 @@ pub struct Zone {
     pub light: LedLight,
 }
 
+/// Sensor counts per scroll step for scroll speeds 1..=5. Speed 3, 1/12, is
+/// the Aerogu34 / Cornix TB setting the board started with.
+pub const SCROLL_DIVISORS: [u8; 5] = [24, 18, 12, 8, 6];
+/// The mouse layer's wait for the Trackball sheet's five choices, ms.
+pub const AUTO_MOUSE_WAITS_MS: [u16; 5] = [500, 750, 1000, 1500, 2000];
+/// The CPI keys step between these.
+pub const CPI_PRESETS: [u16; 4] = [400, 800, 1200, 1600];
+
+/// The CPI a CPI key asks for: the nearest preset above the CPI now (`up`)
+/// or below it. Past the last preset that way, the CPI stays.
+pub fn cpi_step(cpi: u16, up: bool) -> u16 {
+    if up {
+        CPI_PRESETS.iter().copied().find(|&preset| preset > cpi).unwrap_or(cpi)
+    } else {
+        CPI_PRESETS.iter().rev().copied().find(|&preset| preset < cpi).unwrap_or(cpi)
+    }
+}
+
 impl Settings {
+    /// The scroll speed as RMK's divisor.
+    pub fn scroll_divisor(&self) -> u8 {
+        SCROLL_DIVISORS[(self.scroll_speed.clamp(1, 5) - 1) as usize]
+    }
+
+    /// The mouse layer's wait, ms.
+    pub fn auto_mouse_wait_ms(&self) -> u16 {
+        AUTO_MOUSE_WAITS_MS[(self.auto_mouse_wait as usize).min(AUTO_MOUSE_WAITS_MS.len() - 1)]
+    }
+
     /// The key LEDs' effect.
     pub fn keys(&self) -> LedLight {
         LedLight {
@@ -961,6 +998,22 @@ impl Ui {
         let _ = delta;
     }
 
+    /// A CPI key from the keymap: the next preset up or down ([`cpi_step`]).
+    pub fn cpi_key(&mut self, up: bool) {
+        let cpi = self.main.get_cpi().clamp(0, u16::MAX as i32) as u16;
+        self.main.set_cpi(cpi_step(cpi, up) as i32);
+    }
+
+    /// The keymap's Scroll toggle key: the Trackball sheet's Pointer / Scroll.
+    pub fn toggle_scroll_ball(&mut self) {
+        self.main.set_scroll_ball(!self.main.get_scroll_ball());
+    }
+
+    /// The keymap's Auto mouse key: the Trackball sheet's switch.
+    pub fn toggle_auto_mouse(&mut self) {
+        self.main.set_auto_mouse(!self.main.get_auto_mouse());
+    }
+
     /// The trackball moved by this many counts (right and down positive):
     /// the ribbon leans that way and swings back.
     pub fn trackball_moved(&mut self, dx: i16, dy: i16) {
@@ -1023,6 +1076,10 @@ impl Ui {
             cpi: self.main.get_cpi() as u16,
             scroll_ball: self.main.get_scroll_ball(),
             invert_y: self.main.get_invert(),
+            scroll_speed: self.main.get_scroll_speed().clamp(1, 5) as u8,
+            pan: self.main.get_pan(),
+            auto_mouse: self.main.get_auto_mouse(),
+            auto_mouse_wait: self.main.get_auto_mouse_wait().clamp(0, 4) as u8,
             led_effect: self.main.get_effect().clamp(0, EFFECT_MAX as i32) as u8,
             led_rgb: (tint.red(), tint.green(), tint.blue()),
             led_tint_from: self.main.get_tint_from().clamp(0, TINT_FROM_MAX as i32) as u8,
@@ -1065,6 +1122,10 @@ impl Ui {
         m.set_cpi(settings.cpi as i32);
         m.set_scroll_ball(settings.scroll_ball);
         m.set_invert(settings.invert_y);
+        m.set_scroll_speed(settings.scroll_speed.clamp(1, 5) as i32);
+        m.set_pan(settings.pan);
+        m.set_auto_mouse(settings.auto_mouse);
+        m.set_auto_mouse_wait(settings.auto_mouse_wait.min(4) as i32);
         m.set_effect(settings.led_effect.min(EFFECT_MAX) as i32);
         m.set_tint_from(settings.led_tint_from.min(TINT_FROM_MAX) as i32);
         let (r, g, b) = settings.led_rgb;
@@ -1244,5 +1305,26 @@ impl Ui {
             return Some(Duration::ZERO);
         }
         slint::platform::duration_until_next_timer_update()
+    }
+}
+
+#[cfg(test)]
+mod cpi_key_tests {
+    use super::cpi_step;
+
+    #[test]
+    fn cpi_keys_step_between_the_presets() {
+        assert_eq!(cpi_step(800, true), 1200);
+        assert_eq!(cpi_step(800, false), 400);
+        // Off the presets (set on the screen): the nearest one that way.
+        assert_eq!(cpi_step(1000, true), 1200);
+        assert_eq!(cpi_step(1000, false), 800);
+        assert_eq!(cpi_step(200, true), 400);
+        assert_eq!(cpi_step(3200, false), 1600);
+        // At the ends the CPI stays.
+        assert_eq!(cpi_step(1600, true), 1600);
+        assert_eq!(cpi_step(400, false), 400);
+        assert_eq!(cpi_step(3200, true), 3200);
+        assert_eq!(cpi_step(200, false), 200);
     }
 }

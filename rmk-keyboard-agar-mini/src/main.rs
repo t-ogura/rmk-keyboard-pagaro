@@ -381,7 +381,7 @@ async fn main(spawner: Spawner) {
     let mut trackball_processor = PointingProcessor::new(&keymap, trackball_processor_config);
     // Raises the mouse layer while the ball moves (configure_behavior).
     let mut auto_mouse_layer = rmk::AutoMouseLayerRunner::new(&keymap);
-    // The ball scrolls while the scroll layer is held.
+    // The ball scrolls while the scroll layer is held; the trackball's User keys.
     let mut pointing_mode = pointing_mode::PointingModeController::new();
 
     let mut usb_transport = UsbTransport::new(driver, rmk_config.device_config).with_host_service(&host_service);
@@ -479,7 +479,8 @@ fn configure_behavior(behavior: &mut BehaviorConfig) {
 
     // Move the ball: mouse layer, dropped 1 s after the motion stops, or at
     // once by a key that is no mouse key (user, 2026-12-07; the Aerogu34
-    // has only the timeout). Not while the scroll layer is held.
+    // has only the timeout). Not while the scroll layer is held. On / off
+    // and the wait: the screen's Trackball sheet, Auto tab (ui_lab.rs).
     const EXCLUDE: &[u8] = &[keymap::LAYER_SCROLL];
     // The list's size is fixed at build time by rmk-constants.toml
     // (`[rmk] max_auto_mouse_layers`); with no room the push below would
@@ -501,9 +502,10 @@ fn configure_behavior(behavior: &mut BehaviorConfig) {
         KeyCode::Hid(HidKeyCode::RAlt),
         KeyCode::Hid(HidKeyCode::RGui),
     ];
-    // The runner needs a subscriber slot for key actions and panics at
-    // start-up without one (rmk-constants.toml, `[event.action]`).
-    const _: () = assert!(rmk::types::constants::ACTION_EVENT_SUB_SIZE >= 1);
+    // Key actions go to two subscribers: this runner (it panics at start-up
+    // without a slot) and the trackball's User keys (pointing_mode.rs);
+    // rmk-constants.toml, `[event.action]`.
+    const _: () = assert!(rmk::types::constants::ACTION_EVENT_SUB_SIZE >= 2);
     let _ = behavior.auto_mouse_layer.push(
         AutoMouseLayerConfig::new(Some(0), keymap::LAYER_MOUSE, Duration::from_millis(1000), 1)
             .with_exclude_layers(EXCLUDE)

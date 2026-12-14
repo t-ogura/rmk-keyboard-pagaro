@@ -14,8 +14,11 @@ pub const SLOT_MAX: usize = 16;
 /// trackball's light.
 pub const SLOTS: usize = 4;
 
-/// Slot 0. 2: the encoders' roles left the screen (2026-11-30).
-const VERSION: u8 = 2;
+/// Slot 0. 2: the encoders' roles left the screen (2026-11-30). 3: scroll
+/// speed, sideways scrolling and the mouse layer came (2026-12-12).
+const VERSION: u8 = 3;
+/// Slot 0 before that: still read, so that an update keeps the rest.
+const VERSION_BEFORE_SCROLL: u8 = 2;
 /// Slot 1. 4: where the colour comes from came (2026-12-01).
 const VERSION_KEYS: u8 = 4;
 /// Slots 2 and 3. 2: the same.
@@ -80,9 +83,24 @@ fn zone_from(bytes: &[u8], zone: &mut Zone) {
 }
 
 pub fn encode(s: &Settings) -> Stored {
-    let flags = s.scroll_ball as u8 | (s.invert_y as u8) << 1 | (s.theme.min(1)) << 2;
+    let flags = s.scroll_ball as u8
+        | (s.invert_y as u8) << 1
+        | (s.theme.min(1)) << 2
+        | (s.pan as u8) << 3
+        | (s.auto_mouse as u8) << 4;
     let (dim, off) = (s.dim_after_s.to_le_bytes(), s.off_after_s.to_le_bytes());
-    let general = [VERSION, (s.cpi / 100) as u8, flags, s.screen_brightness, dim[0], dim[1], off[0], off[1]];
+    let general = [
+        VERSION,
+        (s.cpi / 100) as u8,
+        flags,
+        s.screen_brightness,
+        dim[0],
+        dim[1],
+        off[0],
+        off[1],
+        s.scroll_speed,
+        s.auto_mouse_wait,
+    ];
     let keys = [
         VERSION_KEYS,
         s.led_effect,
@@ -101,7 +119,21 @@ pub fn encode(s: &Settings) -> Stored {
 /// `base` with whatever `stored` holds laid over it.
 pub fn decode(stored: &Stored, base: Settings) -> Settings {
     let mut s = base;
-    if let [VERSION, cpi, flags, screen, dim0, dim1, off0, off1] = *stored.slot(0) {
+    let general = match *stored.slot(0) {
+        [VERSION, cpi, flags, screen, dim0, dim1, off0, off1, speed, wait] => {
+            s.pan = flags & 8 != 0;
+            s.auto_mouse = flags & 16 != 0;
+            s.scroll_speed = speed.clamp(1, 5);
+            s.auto_mouse_wait = wait.min(4);
+            Some([cpi, flags, screen, dim0, dim1, off0, off1])
+        }
+        // Stored before those came: the rest still counts.
+        [VERSION_BEFORE_SCROLL, cpi, flags, screen, dim0, dim1, off0, off1] => {
+            Some([cpi, flags, screen, dim0, dim1, off0, off1])
+        }
+        _ => None,
+    };
+    if let Some([cpi, flags, screen, dim0, dim1, off0, off1]) = general {
         s.cpi = (cpi as u16 * 100).clamp(200, 3200);
         s.scroll_ball = flags & 1 != 0;
         s.invert_y = flags & 2 != 0;
@@ -138,6 +170,10 @@ mod tests {
             cpi: 800,
             scroll_ball: false,
             invert_y: false,
+            scroll_speed: 3,
+            pan: true,
+            auto_mouse: true,
+            auto_mouse_wait: 2,
             led_effect: 0,
             led_rgb: (189, 124, 255),
             led_tint_from: 0,
@@ -160,6 +196,10 @@ mod tests {
             cpi: 1600,
             scroll_ball: true,
             invert_y: true,
+            scroll_speed: 5,
+            pan: false,
+            auto_mouse: false,
+            auto_mouse_wait: 4,
             led_effect: 6,
             led_rgb: (1, 2, 3),
             led_tint_from: 2,
@@ -237,16 +277,38 @@ mod tests {
     }
 
     #[test]
+    fn slot_0_of_version_2_still_counts() {
+        // What the board stored before scrolling and the mouse layer came.
+        let old = Stored::from_slots([Some(&[2, 16, 0b011, 60, 30, 0, 44, 1]), None, None, None]);
+        let s = decode(&old, defaults());
+        assert_eq!((s.cpi, s.scroll_ball, s.invert_y, s.theme), (1600, true, true, 0));
+        assert_eq!((s.screen_brightness, s.dim_after_s, s.off_after_s), (60, 30, 300));
+        assert_eq!((s.scroll_speed, s.pan, s.auto_mouse, s.auto_mouse_wait), (3, true, true, 2));
+    }
+
+    #[test]
+    fn scroll_speed_and_wait_give_rmk_values() {
+        let mut s = defaults();
+        assert_eq!((s.scroll_divisor(), s.auto_mouse_wait_ms()), (12, 1000));
+        (s.scroll_speed, s.auto_mouse_wait) = (5, 0);
+        assert_eq!((s.scroll_divisor(), s.auto_mouse_wait_ms()), (6, 500));
+        (s.scroll_speed, s.auto_mouse_wait) = (0, 9);
+        assert_eq!((s.scroll_divisor(), s.auto_mouse_wait_ms()), (24, 2000));
+    }
+
+    #[test]
     fn values_out_of_range_are_pulled_in() {
         let wild = Stored::from_slots([
-            Some(&[VERSION, 255, 0xFF, 0, 0, 0, 0, 0]),
+            Some(&[VERSION, 255, 0xFF, 0, 0, 0, 0, 0, 9, 9]),
             Some(&[VERSION_KEYS, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
             Some(&[VERSION_ZONE, 7, 9, 9, 0, 0, 0, 255, 255, 9, 7]),
             None,
         ]);
         let s = decode(&wild, defaults());
         assert_eq!((s.cpi, s.screen_brightness), (3200, 5));
-        let slow = Stored::from_slots([Some(&[VERSION, 0, 0, 255, 0, 0, 0, 0]), None, None, None]);
+        assert_eq!((s.scroll_speed, s.auto_mouse_wait, s.pan, s.auto_mouse), (5, 4, true, true));
+        let slow = Stored::from_slots([Some(&[VERSION, 0, 0, 255, 0, 0, 0, 0, 0, 0]), None, None, None]);
+        assert_eq!(decode(&slow, defaults()).scroll_speed, 1);
         assert_eq!((decode(&slow, defaults()).cpi, decode(&slow, defaults()).screen_brightness), (200, 100));
         assert_eq!((s.led_effect, s.palette, s.led_brightness, s.led_speed, s.led_flow, s.theme), (7, 5, 100, 100, 3, 1));
         assert_eq!((s.led_tint_from, s.side.light.tint_from), (3, 3));
