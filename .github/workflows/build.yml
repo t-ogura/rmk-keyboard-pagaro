@@ -1,8 +1,11 @@
 name: Build
 
-# Builds the everyday firmware for both cases and keeps the UF2 files as an
-# artifact of the run. A tag `vX.Y.Z` also publishes them as a GitHub Release
-# (the source of a release is this repository at that tag).
+# Builds the everyday firmware and keeps the UF2 file as an artifact of the
+# run. A tag `vX.Y.Z` also publishes it as a GitHub Release (the source of a
+# release is this repository at that tag). The release text is
+# release-notes/<tag>.md, which every tag needs, followed by GitHub's list of
+# changes. The screen's colours are chosen on the screen (Display > Theme), so
+# there is one file for every case colour.
 on:
   push:
     branches: [main]
@@ -40,16 +43,13 @@ jobs:
 
       # The same command as on a PC (tools/uf2.sh also checks the pins
       # against hardware/*.csv first).
-      - name: Build (black case)
+      - name: Build
         run: bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon
-      - name: Build (pink case)
-        run: bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon,case-pink
 
       - name: Name the files
         run: |
           mkdir -p ../firmware
           cp "out/pagaro-usb-log+quiet-log+display-ui-lab-ribbon.uf2" ../firmware/pagaro.uf2
-          cp "out/pagaro-usb-log+quiet-log+display-ui-lab-ribbon+case-pink.uf2" ../firmware/pagaro_pink.uf2
           sha256sum ../firmware/*.uf2
 
       - uses: actions/upload-artifact@v4
@@ -63,4 +63,5 @@ jobs:
         with:
           name: Pagaro ${{ github.ref_name }}
           files: firmware/*.uf2
+          body_path: release-notes/${{ github.ref_name }}.md
           generate_release_notes: true

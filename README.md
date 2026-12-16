@@ -14,12 +14,8 @@ Pagaro は、Agar Mini と互換の 40 キーのキーボードです（有線�
 
 ## 書き込むファイル
 
-[Releases](../../releases) から、ケースの色に合わせて選びます。違うのは画面の初期の配色だけです。
-
-| ファイル | 画面 |
-|---|---|
-| `pagaro.uf2` | 黒いケース向け（暗い画面） |
-| `pagaro_pink.uf2` | 半透明ピンクのケース向け（淡いピンクの画面） |
+[最新のリリース](../../releases/latest) の `pagaro.uf2` を書き込みます。どの色のケースでも同じファイルです。
+画面の配色は、画面（Display の Theme）で、Agar Mini のケースの 12 色に合わせたテーマから選べます。
 
 ## 書き込み方
 
@@ -81,8 +77,8 @@ Vial はキーボードをつなぐと自動で認識します。ソースでキ
 # Rust（https://rustup.rs）を入れてから
 cargo install flip-link cargo-binutils cargo-hex-to-uf2
 cd rmk-keyboard-agar-mini
-bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon             # 黒いケース
-bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon,case-pink   # ピンクのケース
+bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon             # リリースと同じもの
+bash tools/uf2.sh usb-log,quiet-log,display-ui-lab-ribbon,case-pink   # 初めのテーマを Clear pink にしたもの
 # → out/pagaro-*.uf2
 ```
 
